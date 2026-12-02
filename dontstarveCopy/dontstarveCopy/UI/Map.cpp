@@ -11,17 +11,64 @@
 #include "CameraMgr.h"
 #include "InputMgr.h"
 #include "Monster.h"
+#include "UIMgr.h"
 
-const int pixelperTile = 16;	// 16*16pixels per tile, use 256*256 pixel image slices for each tile type
-static const float maxZoomScale = 4.f;
-static const int maxZoomLevel = (int)roundf(2.f * log2f(maxZoomScale));
-static const int minZoomLevel = (int)roundf(-2.f * log2f((float)pixelperTile));
+const int Map::pixelperTile = 16;	// 16*16pixels per tile, use 256*256 pixel image slices for each tile type
+const int Map::tileperChunk = 4;	// 4*4 tiles per chunk
 
+const int Map::groundChunkIndices[13][2] =
+{
+	{ 8, 11 },		
+	{ 12, 16 },		
+	{ 12, 18 },		
+	{ 16, 28 },		
+	{ 20, 33 },		
+	{ 28, 48 },		
+	{ 37, 63 },		
+	{ 52, 88 },		
+	{ 71, 123 },	
+	{ 100, 176 },	
+	{ 138, 243 },	
+	{ 196, 344 },	
+	{ 273, 483 },	
+};
+
+const int Map::groundChunkPixels[13][5] =
+{
+	{ 0, 256, 512, 768, 1024 },
+	{ 0, 181, 362, 543, 724 },
+	{ 0, 128, 256, 384, 512 },
+	{ 0, 91, 181, 272, 362 },
+	{ 0, 64, 128, 192, 256 },
+	{ 0, 45, 91, 136, 181 },
+	{ 0, 32, 64, 96, 128 },
+	{ 0, 23, 45, 68, 91 },
+	{ 0, 16, 32, 48, 64 },
+	{ 0, 11, 23, 34, 45 },
+	{ 0, 8, 16, 24, 32 },
+	{ 0, 6, 11, 17, 23 },
+	{ 0, 4, 8, 12, 16 },
+};
+
+const POINT Map::groundDCSize = { 2896, 2172 };
+
+const float Map::maxZoomScale = 4.f;
+const int Map::maxZoomLevel = (int)roundf(2.f * log2f(maxZoomScale));
+const int Map::minZoomLevel = (int)roundf(-2.f * log2f((float)pixelperTile));
+
+vector<vector<Atlas*>> Map::cachedTileAtlases(maxZoomLevel - minZoomLevel + 1, vector<Atlas*>((UINT)TileType::END, nullptr));
+vector<vector<Sprite*>> Map::cachedIcons(maxZoomLevel - minZoomLevel + 1, vector<Sprite*>((UINT)MonsterType::END + 1 /*Player*/, nullptr));
+POINT Map::maxChunkCounts = { 0, 0 };
+const Scene* Map::scene = nullptr;
 
 Map::Map()
 	: UI(L"Map")
 	, zoomLevel(0)
+	, isIconDirty(false)
+	, groundRange({ 0, 0, 0, 0 })
+	, groundPivot({ 0, 0 })
 	, groundDC(nullptr)
+	, iconDC(nullptr)
 	, frameDC(nullptr)
 {
 	wstring framePath = PathMgr::GetInst()->GetContentPath();
@@ -30,11 +77,45 @@ Map::Map()
 	frame.GetTransform().parent = &transform;
 
 	drawTransformer.parent = &transform;
+	
+	BITMAPINFO info = {};
+	info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+	info.bmiHeader.biWidth = groundDCSize.x;
+	info.bmiHeader.biHeight = -groundDCSize.y;
+	info.bmiHeader.biPlanes = 1;
+	info.bmiHeader.biBitCount = 32;
+	info.bmiHeader.biCompression = BI_RGB;
 
-	int levelCount = maxZoomLevel - minZoomLevel + 1;
+	void* pixels = nullptr;
 
-	cachedTileAtlases.assign(levelCount, vector<Atlas*>((UINT)TileType::END, nullptr));
-	cachedIcons.assign(levelCount, vector<Sprite*>((UINT)MonsterType::END + 1, nullptr));
+	HBITMAP groundBitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+	if (groundBitmap == nullptr)
+	{
+		return;
+	}
+
+	groundDC = CreateCompatibleDC(nullptr);
+	if (groundDC == nullptr)
+	{
+		DeleteObject(groundBitmap);
+		return;
+	}
+	SelectObject(groundDC, groundBitmap);
+
+	// the icons get a bitmap of the same size, so they sit on the ground one to one
+	HBITMAP iconBitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+	if (iconBitmap == nullptr)
+	{
+		return;
+	}
+
+	iconDC = CreateCompatibleDC(nullptr);
+	if (iconDC == nullptr)
+	{
+		DeleteObject(iconBitmap);
+		return;
+	}
+	SelectObject(iconDC, iconBitmap);
 }
 
 Map::~Map()
@@ -52,6 +133,13 @@ Map::~Map()
 		DeleteObject(groundBitmap);
 	}
 
+	if (iconDC != nullptr)
+	{
+		HBITMAP iconBitmap = (HBITMAP)GetCurrentObject(iconDC, OBJ_BITMAP);
+		DeleteDC(iconDC);
+		DeleteObject(iconBitmap);
+	}
+
 	if (frameDC != nullptr)
 	{
 		HBITMAP frameBitmap = (HBITMAP)GetCurrentObject(frameDC, OBJ_BITMAP);
@@ -62,114 +150,199 @@ Map::~Map()
 
 void Map::OnOpen()
 {
+	// set player's location to Map Center
+	// this is not a delta, need to calculate diff lookAt to prev CenterPosition
 	Vec2D lookAt = CameraMgr::GetInst()->GetLookAt();
-	drawTransformer.position = Vec2D(
-		-lookAt.x / TILESIZE * pixelperTile * drawTransformer.scale.x, 
-		-lookAt.y / TILESIZE * pixelperTile * drawTransformer.scale.y);
+
+	Vec2D delta(
+		((groundRange.left + groundRange.right) * tileperChunk * 0.5f * pixelperTile * drawTransformer.scale.x - drawTransformer.position.x)
+			- (lookAt.x / TILESIZE + 0.5f) * pixelperTile * drawTransformer.scale.x,
+		((groundRange.top + groundRange.bottom) * tileperChunk * 0.5f * pixelperTile * drawTransformer.scale.y - drawTransformer.position.y)
+			- (lookAt.y / TILESIZE + 0.5f) * pixelperTile * drawTransformer.scale.y);
+
+	RollChunk(delta);
+
+	// the objects moved while the map was closed, so the icons are baked again even if the range does not roll
+	isIconDirty = true;
 	
-	BakeFrame();
-	BakeGround();
+	Vec2D windowSize = UIMgr::GetInst()->GetWindowResolution();
+	
+	BITMAP stamp = {};
+	
+	if (frameDC != nullptr)
+	{
+		GetObject(GetCurrentObject(frameDC, OBJ_BITMAP), sizeof(BITMAP), &stamp);
+	}
+
+	if (stamp.bmWidth != (int)roundf(windowSize.x * transform.scale.x) 
+		|| stamp.bmHeight != (int)roundf(windowSize.y * transform.scale.y))
+	{
+		BakeFrame();
+	}
 }
 
-void Map::BakeGround()
+void Map::PrepareIcons()
 {
-	Scene* scene = SceneMgr::GetInst()->GetCurScene();
-	if (scene == nullptr || scene->GetWorld() == nullptr)
-	{
-		return;
-	}
-	World* world = scene->GetWorld();
-
-	Image* frameImage = frame.GetTexture()->GetImage();
-	if (frameImage == nullptr)
+	if (IsRectEmpty(&groundRange))
 	{
 		return;
 	}
 
-	Transform mapFinal = transform.GetFinalTransform();
-	int width = (int)roundf(frameImage->GetWidth() * mapFinal.scale.x);
-	int height = (int)roundf(frameImage->GetHeight() * mapFinal.scale.y);
+	const int levelIndex = maxZoomLevel - zoomLevel;
+	const int* chunkPixelOffsets = groundChunkPixels[levelIndex];
 
-	BITMAPINFO info = {};
-	info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-	info.bmiHeader.biWidth = width;
-	info.bmiHeader.biHeight = -height;
-	info.bmiHeader.biPlanes = 1;
-	info.bmiHeader.biBitCount = 32;
-	info.bmiHeader.biCompression = BI_RGB;
+	const POINT groundPixelSize = {
+		(groundRange.right - groundRange.left) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.right - groundRange.left) % 4],
+		(groundRange.bottom - groundRange.top) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.bottom - groundRange.top) % 4]
+	};
 
-	void* pixels = nullptr;
-	HBITMAP bakedBitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
-	if (bakedBitmap == nullptr)
+	// the ground's area in iconDC: the same place the ground takes in groundDC, but in order from the first chunk of groundRange
+	const RECT iconGround = {
+		groundDCSize.x / 2 - groundPixelSize.x / 2, groundDCSize.y / 2 - groundPixelSize.y / 2,
+		groundDCSize.x / 2 - groundPixelSize.x / 2 + groundPixelSize.x, groundDCSize.y / 2 - groundPixelSize.y / 2 + groundPixelSize.y
+	};
+
+	// wipe the area: black for GDI is 0 in all four bytes, which is transparent for the blend
+	PatBlt(iconDC, iconGround.left, iconGround.top, iconGround.right - iconGround.left, iconGround.bottom - iconGround.top, BLACKNESS);
+	GdiFlush();
+
+	// the pixels of iconDC, wrapped the way BakeFrame wraps its bitmap: GDI+ draws on them with alpha
+	DIBSECTION iconSection = {};
+	GetObject(GetCurrentObject(iconDC, OBJ_BITMAP), sizeof(DIBSECTION), &iconSection);
+	Bitmap iconLayer(iconSection.dsBm.bmWidth, iconSection.dsBm.bmHeight, iconSection.dsBm.bmWidthBytes, PixelFormat32bppPARGB, (BYTE*)iconSection.dsBm.bmBits);
+	Graphics graphics(&iconLayer);
+
+	// where tile (0, 0) of the world lands in iconDC: the first chunk of groundRange sits at the left top of the area
+	const POINT worldPixel = {
+		iconGround.left - (groundRange.left / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.left % 4]),
+		iconGround.top - (groundRange.top / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.top % 4])
+	};
+
+	// the icon of each type at this level, drawn one to one as it is cached
+	Image* iconImages[(UINT)MonsterType::END + 1 /*Player*/] = {};
+	POINT iconSizes[(UINT)MonsterType::END + 1 /*Player*/] = {};
+	for (UINT iconType = 0; iconType <= (UINT)MonsterType::END; ++iconType)
 	{
-		return;
-	}
-
-	HDC bakedDC = CreateCompatibleDC(nullptr);
-	if (bakedDC == nullptr)
-	{
-		DeleteObject(bakedBitmap);
-		return;
-	}
-	SelectObject(bakedDC, bakedBitmap);
-	SetStretchBltMode(bakedDC, COLORONCOLOR);
-
-	Transform drawFinal = drawTransformer.GetFinalTransform();
-	float cellWidth = pixelperTile * drawFinal.scale.x;
-	float cellHeight = pixelperTile * drawFinal.scale.y;
-	float originX = (float)(width / 2) + drawFinal.position.x - roundf(mapFinal.position.x);
-	float originY = (float)(height / 2) + drawFinal.position.y - roundf(mapFinal.position.y);
-
-	Vec2D worldSize = world->getWorldSize();
-	int firstX = max(0, (int)floorf(-originX / cellWidth - 0.5f));
-	int lastX = min((int)worldSize.x - 1, (int)ceilf((width - originX) / cellWidth + 0.5f));
-	int firstY = max(0, (int)floorf(-originY / cellHeight - 0.5f));
-	int lastY = min((int)worldSize.y - 1, (int)ceilf((height - originY) / cellHeight + 0.5f));
-
-	vector<vector<Terrain>>& terrains = world->getTerrains();
-	int index = maxZoomLevel - zoomLevel;
-	for (int x = firstX; x <= lastX; ++x)
-	{
-		int left = (int)roundf(originX + x * cellWidth - cellWidth / 2.f);
-		int right = (int)roundf(originX + x * cellWidth + cellWidth / 2.f);
-		for (int y = firstY; y <= lastY; ++y)
+		Sprite* icon = cachedIcons[levelIndex][iconType];
+		if (icon == nullptr)
 		{
-			Atlas* atlas = cachedTileAtlases[index][(UINT)terrains[x][y].getTileType()];
+			continue;
+		}
+
+		iconImages[iconType] = icon->GetTexture()->GetImage();
+		iconSizes[iconType] = { (LONG)iconImages[iconType]->GetWidth(), (LONG)iconImages[iconType]->GetHeight() };
+	}
+
+	const vector<vector<Terrain>>& terrains = scene->GetWorld()->getTerrains();
+
+	// one pass in order, the player last, on top of the monsters
+	const ObjType iconGroups[] = { ObjType::Monster, ObjType::Player };
+	for (ObjType group : iconGroups)
+	{
+		for (Object* object : scene->GetObjectGroup(group))
+		{
+			const UINT iconType = group == ObjType::Player ? (UINT)MonsterType::END : (UINT)static_cast<Monster*>(object)->GetMonsterType();
+			if (iconImages[iconType] == nullptr)
+			{
+				continue;
+			}
+
+			// the tile the object stands on: only the ones on the chunks held in groundDC
+			const Vec2D pos = object->GetPos();
+			const Vec2D tileCoordinate(pos.x / TILESIZE + 0.5f, pos.y / TILESIZE + 0.5f);
+			const POINT tile = { (LONG)floorf(tileCoordinate.x), (LONG)floorf(tileCoordinate.y) };
+			if (tile.x < groundRange.left * tileperChunk || tile.x >= groundRange.right * tileperChunk
+				|| tile.y < groundRange.top * tileperChunk || tile.y >= groundRange.bottom * tileperChunk)
+			{
+				continue;
+			}
+
+			Atlas* atlas = cachedTileAtlases[levelIndex][(UINT)terrains[tile.y][tile.x].getTileType()];
 			if (atlas == nullptr)
 			{
 				continue;
 			}
 
-			int top = (int)roundf(originY + y * cellHeight - cellHeight / 2.f);
-			int bottom = (int)roundf(originY + y * cellHeight + cellHeight / 2.f);
-			RECT region = atlas->GetRegion(x, y);
-			StretchBlt(bakedDC, left, top, right - left, bottom - top,
-				atlas->GetTexture()->GetDC(), region.left, region.top, region.right - region.left, region.bottom - region.top, SRCCOPY);
+			// the icon centers on the object: the baked place of that tile, plus how far into the tile the object is
+			const RECT tileRegion = atlas->GetRegion(tile.x, tile.y);
+			const POINT iconPixel = {
+				worldPixel.x + tile.x / (4 * tileperChunk) * chunkPixelOffsets[4] + tileRegion.left
+					+ (LONG)roundf((tileCoordinate.x - tile.x) * (tileRegion.right - tileRegion.left)) - iconSizes[iconType].x / 2,
+				worldPixel.y + tile.y / (4 * tileperChunk) * chunkPixelOffsets[4] + tileRegion.top
+					+ (LONG)roundf((tileCoordinate.y - tile.y) * (tileRegion.bottom - tileRegion.top)) - iconSizes[iconType].y / 2
+			};
+
+			graphics.DrawImage(iconImages[iconType], Rect(iconPixel.x, iconPixel.y, iconSizes[iconType].x, iconSizes[iconType].y));
 		}
 	}
-
-	DrawIcons(bakedDC, Vec2D(originX, originY), Vec2D(cellWidth, cellHeight), Vec2D((float)width, (float)height));
-
-	if (groundDC != nullptr)
-	{
-		HBITMAP groundBitmap = (HBITMAP)GetCurrentObject(groundDC, OBJ_BITMAP);
-		DeleteDC(groundDC);
-		DeleteObject(groundBitmap);
-	}
-	groundDC = bakedDC;
 }
 
+
+void Map::BakeChunk(POINT chunk)
+{
+	const int levelIndex = maxZoomLevel - zoomLevel;
+	const int* chunkPixelOffsets = groundChunkPixels[levelIndex];
+
+	const POINT slotCounts = {
+		min(maxChunkCounts.x, (LONG)groundChunkIndices[levelIndex][1]),
+		min(maxChunkCounts.y, (LONG)groundChunkIndices[levelIndex][0])
+	};
+
+	const POINT slot = {
+		chunk.x % groundChunkIndices[levelIndex][1],
+		chunk.y % groundChunkIndices[levelIndex][0]
+	};
+
+	const POINT slotPixel = {
+		groundDCSize.x / 2 - (slotCounts.x / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[slotCounts.x % 4]) / 2
+			+ slot.x / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[slot.x % 4],
+		groundDCSize.y / 2 - (slotCounts.y / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[slotCounts.y % 4]) / 2
+			+ slot.y / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[slot.y % 4]
+	};
+
+	const POINT chunkPixelInCycle = {
+		chunkPixelOffsets[chunk.x % 4],
+		chunkPixelOffsets[chunk.y % 4]
+	};
+
+	const vector<vector<Terrain>>& terrains = scene->GetWorld()->getTerrains();
+
+	for (LONG y = chunk.y * tileperChunk; y < (chunk.y + 1) * tileperChunk; ++y)
+	{
+		for (LONG x = chunk.x * tileperChunk; x < (chunk.x + 1) * tileperChunk; ++x)
+		{
+			Atlas* atlas = cachedTileAtlases[levelIndex][(UINT)terrains[y][x].getTileType()];
+			if (atlas == nullptr)
+			{
+				continue;
+			}
+
+			const RECT tileRegion = atlas->GetRegion(x, y);
+
+			BitBlt(groundDC,
+				slotPixel.x + tileRegion.left - chunkPixelInCycle.x,
+				slotPixel.y + tileRegion.top - chunkPixelInCycle.y,
+				tileRegion.right - tileRegion.left, tileRegion.bottom - tileRegion.top,
+				atlas->GetTexture()->GetDC(), tileRegion.left, tileRegion.top, SRCCOPY);
+		}
+	}
+}
+
+/// <summary>
+/// Adapt the frame to the size of the UI it belongs to (the window at this UI's scale), and bake it into frameDC for render.
+/// The frame is not moved by drawTransformer: render stamps frameDC 1:1 with its center on this UI's origin.
+/// </summary>
 void Map::BakeFrame()
 {
-	Transform frameFinal = frame.GetTransform().GetFinalTransform();
 	Image* frameImage = frame.GetTexture()->GetImage();
 	if (frameImage == nullptr)
 	{
 		return;
 	}
 
-	int width = (int)roundf(frameImage->GetWidth() * frameFinal.scale.x);
-	int height = (int)roundf(frameImage->GetHeight() * frameFinal.scale.y);
+	Vec2D windowSize = UIMgr::GetInst()->GetWindowResolution();
+	int width = (int)roundf(windowSize.x * transform.scale.x);
+	int height = (int)roundf(windowSize.y * transform.scale.y);
 
 	BITMAPINFO info = {};
 	info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -216,92 +389,127 @@ void Map::BakeFrame()
 	frameDC = bakedDC;
 }
 
-void Map::DrawIcons(HDC targetDC, Vec2D origin, Vec2D cellSize, Vec2D targetSize)
+void Map::DrawGround(HDC targetDC, RECT area)
 {
-	Scene* scene = SceneMgr::GetInst()->GetCurScene();
-	if (scene == nullptr)
-	{
-		return;
-	}
+	const int* chunkPixelOffsets = groundChunkPixels[maxZoomLevel - zoomLevel];
 
-	Graphics graphics(targetDC);
-	graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
-	graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+	const POINT groundPixelSize = {
+		(groundRange.right - groundRange.left) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.right - groundRange.left) % 4],
+		(groundRange.bottom - groundRange.top) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.bottom - groundRange.top) % 4]
+	};
 
-	int index = maxZoomLevel - zoomLevel;
-	ObjType iconDrawOrder[] = { ObjType::Monster, ObjType::Player };
-	for (ObjType group : iconDrawOrder)
+	// 1. the ground in order, as one rect around the center origin  2. pushed by drawTransformer
+	const POINT drawOffset = { (LONG)roundf(drawTransformer.position.x), (LONG)roundf(drawTransformer.position.y) };
+	const RECT targetGround = {
+		drawOffset.x - groundPixelSize.x / 2, drawOffset.y - groundPixelSize.y / 2,
+		drawOffset.x - groundPixelSize.x / 2 + groundPixelSize.x, drawOffset.y - groundPixelSize.y / 2 + groundPixelSize.y
+	};
+
+	// 3. only the part inside area
+	RECT targetVisible;
+	if (IntersectRect(&targetVisible, &targetGround, &area))
 	{
-		const vector<Object*>& objects = scene->GetObjectGroup(group);
-		for (size_t i = 0; i < objects.size(); ++i)
+		// where that part is baked: the ground sits around the center of groundDC, rolled by the pivot
+		const POINT pivotPixelOffset = {
+			groundPivot.x / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundPivot.x % 4],
+			groundPivot.y / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundPivot.y % 4]
+		};
+		const RECT sourceGround = {
+			groundDCSize.x / 2 - groundPixelSize.x / 2, groundDCSize.y / 2 - groundPixelSize.y / 2,
+			groundDCSize.x / 2 - groundPixelSize.x / 2 + groundPixelSize.x, groundDCSize.y / 2 - groundPixelSize.y / 2 + groundPixelSize.y
+		};
+		const POINT sourceVisiblePixel = {
+			sourceGround.left + (targetVisible.left - targetGround.left + pivotPixelOffset.x) % groundPixelSize.x,
+			sourceGround.top + (targetVisible.top - targetGround.top + pivotPixelOffset.y) % groundPixelSize.y
+		};
+
+		// the first copy runs up to the baked end, the wrapped copy continues from the baked start
+		const POINT visibleSize = { targetVisible.right - targetVisible.left, targetVisible.bottom - targetVisible.top };
+		const POINT firstCopySize = {
+			min(visibleSize.x, sourceGround.right - sourceVisiblePixel.x),
+			min(visibleSize.y, sourceGround.bottom - sourceVisiblePixel.y)
+		};
+		const POINT wrappedCopySize = { visibleSize.x - firstCopySize.x, visibleSize.y - firstCopySize.y };
+
+		BitBlt(targetDC, targetVisible.left, targetVisible.top, firstCopySize.x, firstCopySize.y,
+			groundDC, sourceVisiblePixel.x, sourceVisiblePixel.y, SRCCOPY);
+
+		if (wrappedCopySize.x > 0)
 		{
-			if (objects[i]->isDead())
-			{
-				continue;
-			}
-
-			UINT iconType = group == ObjType::Player ? (UINT)MonsterType::END : (UINT)static_cast<Monster*>(objects[i])->GetMonsterType();
-			Sprite* icon = cachedIcons[index][iconType];
-			if (icon == nullptr)
-			{
-				continue;
-			}
-
-			Image* iconImage = icon->GetTexture()->GetImage();
-			Vec2D iconScale = icon->GetTransform().scale;
-			int iconWidth = (int)roundf(iconImage->GetWidth() * iconScale.x * cellSize.x);
-			int iconHeight = (int)roundf(iconImage->GetHeight() * iconScale.y * cellSize.y);
-
-			Vec2D pos = objects[i]->GetPos();
-			int left = (int)roundf(origin.x + pos.x / TILESIZE * cellSize.x) - iconWidth / 2;
-			int top = (int)roundf(origin.y + pos.y / TILESIZE * cellSize.y) - iconHeight / 2;
-			if (left + iconWidth < 0 || left > targetSize.x || top + iconHeight < 0 || top > targetSize.y)
-			{
-				continue;
-			}
-
-			graphics.DrawImage(iconImage, left, top, iconWidth, iconHeight);
+			BitBlt(targetDC, targetVisible.left + firstCopySize.x, targetVisible.top, wrappedCopySize.x, firstCopySize.y,
+				groundDC, sourceGround.left, sourceVisiblePixel.y, SRCCOPY);
 		}
+
+		if (wrappedCopySize.y > 0)
+		{
+			BitBlt(targetDC, targetVisible.left, targetVisible.top + firstCopySize.y, firstCopySize.x, wrappedCopySize.y,
+				groundDC, sourceVisiblePixel.x, sourceGround.top, SRCCOPY);
+		}
+
+		if (wrappedCopySize.x > 0 && wrappedCopySize.y > 0)
+		{
+			BitBlt(targetDC, targetVisible.left + firstCopySize.x, targetVisible.top + firstCopySize.y, wrappedCopySize.x, wrappedCopySize.y,
+				groundDC, sourceGround.left, sourceGround.top, SRCCOPY);
+		}
+	}
+}
+
+void Map::DrawIcons(HDC targetDC, RECT area)
+{
+	const int* chunkPixelOffsets = groundChunkPixels[maxZoomLevel - zoomLevel];
+
+	const POINT groundPixelSize = {
+		(groundRange.right - groundRange.left) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.right - groundRange.left) % 4],
+		(groundRange.bottom - groundRange.top) / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[(groundRange.bottom - groundRange.top) % 4]
+	};
+
+	// the icons sit on the ground: the same rect DrawGround gives the ground, and the same part of it
+	const POINT drawOffset = { (LONG)roundf(drawTransformer.position.x), (LONG)roundf(drawTransformer.position.y) };
+	const RECT targetGround = {
+		drawOffset.x - groundPixelSize.x / 2, drawOffset.y - groundPixelSize.y / 2,
+		drawOffset.x - groundPixelSize.x / 2 + groundPixelSize.x, drawOffset.y - groundPixelSize.y / 2 + groundPixelSize.y
+	};
+
+	RECT targetVisible;
+	if (IntersectRect(&targetVisible, &targetGround, &area))
+	{
+		// where that part is in iconDC: the area sits around the center as in groundDC, but in order, so there is no pivot
+		const POINT sourceVisiblePixel = {
+			groundDCSize.x / 2 - groundPixelSize.x / 2 + targetVisible.left - targetGround.left,
+			groundDCSize.y / 2 - groundPixelSize.y / 2 + targetVisible.top - targetGround.top
+		};
+
+		BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+		AlphaBlend(targetDC, targetVisible.left, targetVisible.top, targetVisible.right - targetVisible.left, targetVisible.bottom - targetVisible.top,
+			iconDC, sourceVisiblePixel.x, sourceVisiblePixel.y, targetVisible.right - targetVisible.left, targetVisible.bottom - targetVisible.top, blend);
 	}
 }
 
 void Map::update()
 {
-
+	if (isIconDirty)
+	{
+		PrepareIcons();
+		isIconDirty = false;
+	}
 }
 
 void Map::render(HDC hdc)
 {
-	// 1. Draw the drawing canvas (groundDC): baked by BakeGround on open, zoom, drag, resize
-	//    1-1. Terrain tiles: cache of the current zoomLevel, stamped 1:1 at their centers
-	//    1-2. Icons on top: DrawIcons with the icon cache of the current zoomLevel, skip dead objects, player last
-	//
-	// 2. Draw the frame (frameDC): baked by BakeFrame on open, resize, from the frame Transform
-	//
-	// Output: put the drawing canvas at the Map Transform's center (BitBlt 1:1), then the frame on top (AlphaBlend)
+	const POINT resolution = Core::GetInst()->GetResolution();
+	const RECT view = { -resolution.x / 2, -resolution.y / 2, resolution.x - resolution.x / 2, resolution.y - resolution.y / 2 };
 
-	Image* frameImage = frame.GetTexture()->GetImage();
-	if (frameImage == nullptr)
-	{
-		return;
-	}
-
-	Transform mapFinal = transform.GetFinalTransform();
-	int width = (int)roundf(frameImage->GetWidth() * mapFinal.scale.x);
-	int height = (int)roundf(frameImage->GetHeight() * mapFinal.scale.y);
-
-	if (groundDC != nullptr)
-	{
-		BitBlt(hdc, (int)roundf(mapFinal.position.x) - width / 2, (int)roundf(mapFinal.position.y) - height / 2, width, height, groundDC, 0, 0, SRCCOPY);
-	}
+	DrawGround(hdc, view);
+	DrawIcons(hdc, view);
 
 	if (frameDC != nullptr)
 	{
-		Transform frameFinal = frame.GetTransform().GetFinalTransform();
-		int frameWidth = (int)roundf(frameImage->GetWidth() * frameFinal.scale.x);
-		int frameHeight = (int)roundf(frameImage->GetHeight() * frameFinal.scale.y);
+		BITMAP stamp = {};
+		GetObject(GetCurrentObject(frameDC, OBJ_BITMAP), sizeof(BITMAP), &stamp);
+		Vec2D origin = frame.GetTransform().GetFinalTransform().position;
 		BLENDFUNCTION blend = { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-		AlphaBlend(hdc, (int)roundf(frameFinal.position.x) - frameWidth / 2, (int)roundf(frameFinal.position.y) - frameHeight / 2, frameWidth, frameHeight, frameDC, 0, 0, frameWidth, frameHeight, blend);
+		AlphaBlend(hdc, (int)roundf(origin.x) - stamp.bmWidth / 2, (int)roundf(origin.y) - stamp.bmHeight / 2, stamp.bmWidth, stamp.bmHeight,
+			frameDC, 0, 0, stamp.bmWidth, stamp.bmHeight, blend);
 	}
 }
 
@@ -323,7 +531,7 @@ void Map::Execute(const InputContext& ctx)
 		float ratio = zoomScale / drawTransformer.scale.y;
 		drawTransformer.scale = Vec2D(drawTransformer.scale.x * ratio, zoomScale);
 		drawTransformer.position = drawTransformer.position * Vec2D(ratio, ratio);
-		BakeGround();
+		ResizeGroundRange();
 	}
 
 	if ((ctx.keys[(int)KEY::LBUTTON].eState == KEY_STATE::PRESS 
@@ -332,8 +540,8 @@ void Map::Execute(const InputContext& ctx)
 		|| ctx.mouse.delta.y != 0.f))
 	{
 		Transform mapFinal = transform.GetFinalTransform();
-		drawTransformer.position += Vec2D(ctx.mouse.delta.x / mapFinal.scale.x, ctx.mouse.delta.y / mapFinal.scale.y);
-		BakeGround();
+
+		RollChunk(Vec2D(ctx.mouse.delta.x / mapFinal.scale.x, ctx.mouse.delta.y / mapFinal.scale.y));
 	}
 }
 
@@ -431,6 +639,38 @@ void Map::Refresh()
 			cachedIcons[index][i] = icon;
 		}
 	}
+	
+	scene = SceneMgr::GetInst()->GetCurScene();
+
+	if (scene == nullptr || scene->GetWorld() == nullptr)
+	{
+		return;
+	}
+
+	// reset inner memberParams
+	zoomLevel = 0;
+	drawTransformer.position = Vec2D(0.f, 0.f);
+	drawTransformer.scale = Vec2D(drawTransformer.scale.x / drawTransformer.scale.y, 1.f);
+
+	// Set new World based data to Members
+	Vec2D worldSize = scene->GetWorld()->getWorldSize();
+	maxChunkCounts = { ((LONG)worldSize.x + tileperChunk - 1) / tileperChunk, ((LONG)worldSize.y + tileperChunk - 1) / tileperChunk };
+
+	// default origin Position is based On Player's SpawnPosition 
+	Vec2D spawnPos = scene->GetWorld()->getSpawnPos();
+	POINT spawnChunk = { (LONG)floorf(spawnPos.x / TILESIZE + 0.5f) / tileperChunk, (LONG)floorf(spawnPos.y / TILESIZE + 0.5f) / tileperChunk };
+
+	// adapt world Size based groundRange of pre baked Chunks
+	groundRange = { spawnChunk.x, spawnChunk.y, spawnChunk.x + 1, spawnChunk.y + 1 };
+	ResizeGroundRange();
+
+	// rebase transformer's position to Center offset based On Origin Chunk 
+	drawTransformer.position = Vec2D(
+		((groundRange.left + groundRange.right) * tileperChunk * 0.5f - 0.5f - spawnPos.x / TILESIZE) * pixelperTile * drawTransformer.scale.x,
+		((groundRange.top + groundRange.bottom) * tileperChunk * 0.5f - 0.5f - spawnPos.y / TILESIZE) * pixelperTile * drawTransformer.scale.y);
+
+	// prebake cached bitmap to render 
+	BakeFrame();
 }
 
 void Map::Resize()
@@ -440,10 +680,291 @@ void Map::Resize()
 	float matchedScaleX = drawTransformer.scale.y * mapFinal.scale.y / mapFinal.scale.x;
 	drawTransformer.position.x *= matchedScaleX / drawTransformer.scale.x;
 	drawTransformer.scale.x = matchedScaleX;
-
+	
 	if (isOpen)
 	{
 		BakeFrame();
-		BakeGround();
 	}
 }
+
+void Map::ResizeGroundRange()
+{
+	const int levelIndex = maxZoomLevel - zoomLevel;
+	const int* chunkPixelOffsets = groundChunkPixels[levelIndex];
+
+	const Vec2D viewCenterPixel(
+		(groundRange.left / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.left % 4]
+			+ groundRange.right / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.right % 4]) * 0.5f
+		- drawTransformer.position.x * drawTransformer.scale.y / drawTransformer.scale.x,
+		(groundRange.top / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.top % 4]
+			+ groundRange.bottom / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.bottom % 4]) * 0.5f
+		- drawTransformer.position.y);
+
+	const POINT viewCenterCycle = {
+		(LONG)floorf(viewCenterPixel.x / chunkPixelOffsets[4]),
+		(LONG)floorf(viewCenterPixel.y / chunkPixelOffsets[4])};
+
+	const Vec2D pixelInCycle(
+		viewCenterPixel.x - viewCenterCycle.x * chunkPixelOffsets[4],
+		viewCenterPixel.y - viewCenterCycle.y * chunkPixelOffsets[4]);
+
+	const POINT viewCenterChunk = {
+		viewCenterCycle.x * 4 + (pixelInCycle.x >= chunkPixelOffsets[1]) + (pixelInCycle.x >= chunkPixelOffsets[2]) + (pixelInCycle.x >= chunkPixelOffsets[3]),
+		viewCenterCycle.y * 4 + (pixelInCycle.y >= chunkPixelOffsets[1]) + (pixelInCycle.y >= chunkPixelOffsets[2]) + (pixelInCycle.y >= chunkPixelOffsets[3])};
+
+	const POINT chunkCounts = {
+		min((LONG)groundChunkIndices[levelIndex][1], maxChunkCounts.x),
+		min((LONG)groundChunkIndices[levelIndex][0], maxChunkCounts.y)};
+
+	groundRange.left = max(0L, min(maxChunkCounts.x - chunkCounts.x, viewCenterChunk.x - chunkCounts.x / 2));
+	groundRange.top = max(0L, min(maxChunkCounts.y - chunkCounts.y, viewCenterChunk.y - chunkCounts.y / 2));
+	groundRange.right = groundRange.left + chunkCounts.x;
+	groundRange.bottom = groundRange.top + chunkCounts.y;
+
+	groundPivot = {
+		groundRange.left % groundChunkIndices[levelIndex][1],
+		groundRange.top % groundChunkIndices[levelIndex][0]};
+
+	drawTransformer.position = Vec2D(
+		((groundRange.left / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.left % 4]
+			+ groundRange.right / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.right % 4]) * 0.5f - viewCenterPixel.x)
+		* drawTransformer.scale.x / drawTransformer.scale.y,
+		(groundRange.top / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.top % 4]
+			+ groundRange.bottom / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.bottom % 4]) * 0.5f
+		- viewCenterPixel.y);
+
+	for (LONG y = groundRange.top; y < groundRange.bottom; ++y)
+	{
+		for (LONG x = groundRange.left; x < groundRange.right; ++x)
+		{
+			BakeChunk({ x, y });
+		}
+	}
+	isIconDirty = true;
+}
+
+void Map::RollChunk(Vec2D delta)
+{
+	if (IsRectEmpty(&groundRange))
+	{
+		return;
+	}
+
+	drawTransformer.position += delta;
+
+	const int levelIndex = maxZoomLevel - zoomLevel;
+	const int* chunkPixelOffsets = groundChunkPixels[levelIndex];
+
+	const Vec2D viewCenterPixel(
+		(groundRange.left / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.left % 4]
+			+ groundRange.right / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.right % 4]) * 0.5f
+		- drawTransformer.position.x * drawTransformer.scale.y / drawTransformer.scale.x,
+		(groundRange.top / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.top % 4]
+			+ groundRange.bottom / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.bottom % 4]) * 0.5f
+		- drawTransformer.position.y);
+
+	const POINT viewCenterCycle = {
+		(LONG)floorf(viewCenterPixel.x / chunkPixelOffsets[4]),
+		(LONG)floorf(viewCenterPixel.y / chunkPixelOffsets[4])
+	};
+
+	const Vec2D pixelInCycle(
+		viewCenterPixel.x - viewCenterCycle.x * chunkPixelOffsets[4],
+		viewCenterPixel.y - viewCenterCycle.y * chunkPixelOffsets[4]);
+
+	const POINT viewCenterChunk = {
+		viewCenterCycle.x * 4 + (pixelInCycle.x >= chunkPixelOffsets[1]) + (pixelInCycle.x >= chunkPixelOffsets[2]) + (pixelInCycle.x >= chunkPixelOffsets[3]),
+		viewCenterCycle.y * 4 + (pixelInCycle.y >= chunkPixelOffsets[1]) + (pixelInCycle.y >= chunkPixelOffsets[2]) + (pixelInCycle.y >= chunkPixelOffsets[3])
+	};
+
+	POINT chunkShift = {
+		viewCenterChunk.x - (groundRange.left + groundRange.right) / 2,
+		viewCenterChunk.y - (groundRange.top + groundRange.bottom) / 2
+	};
+
+	chunkShift.x = max(-groundRange.left, min(maxChunkCounts.x - groundRange.right, chunkShift.x));
+	chunkShift.y = max(-groundRange.top, min(maxChunkCounts.y - groundRange.bottom, chunkShift.y));
+
+	if (chunkShift.x == 0 && chunkShift.y == 0)
+	{
+		return;
+	}
+
+	OffsetRect(&groundRange, chunkShift.x, chunkShift.y);
+
+	groundPivot = {
+		groundRange.left % groundChunkIndices[levelIndex][1],
+		groundRange.top % groundChunkIndices[levelIndex][0]
+	};
+
+	drawTransformer.position = Vec2D(
+		((groundRange.left / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.left % 4]
+			+ groundRange.right / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.right % 4]) * 0.5f - viewCenterPixel.x)
+		* drawTransformer.scale.x / drawTransformer.scale.y,
+		(groundRange.top / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.top % 4]
+			+ groundRange.bottom / 4 * chunkPixelOffsets[4] + chunkPixelOffsets[groundRange.bottom % 4]) * 0.5f
+		- viewCenterPixel.y);
+
+	for (LONG y = groundRange.top; y < groundRange.bottom; ++y)
+	{
+		for (LONG x = groundRange.left; x < groundRange.right; ++x)
+		{
+			if (x + chunkShift.x < groundRange.left || x + chunkShift.x >= groundRange.right
+				|| y + chunkShift.y < groundRange.top || y + chunkShift.y >= groundRange.bottom)
+			{
+				BakeChunk({ x, y });
+			}
+		}
+	}
+	isIconDirty = true;
+}
+
+#pragma region Regacy 
+/*
+void Map::BakeGround()
+{
+	if (scene == nullptr || scene->GetWorld() == nullptr)
+	{
+		return;
+	}
+	const World* world = scene->GetWorld();
+
+	Image* frameImage = frame.GetTexture()->GetImage();
+	if (frameImage == nullptr)
+	{
+		return;
+	}
+
+	// Keep the chunks of groundChunkIndices around the visible tiles baked in groundDC with the atlases of the current zoomLevel.
+	// The move of drawTransformer is not baked: a drag inside the chunks groundDC holds bakes nothing, render moves groundDC.
+	// A drag past them rolls the slots instead of pushing groundDC: chunk (x, y) always sits in slot (x % chunk columns, y % chunk rows),
+	// so a chunk brought in lands on the slot of the chunk that left on the other side and only those slots are baked, groundDC is never copied onto itself.
+	// The cost is that groundDC's slots wrap at groundRange's first chunk, so render draws it in up to 4 pieces (see render).
+	// A zoom or a world change (groundRange emptied) bakes every chunk on a new board.
+	int index = maxZoomLevel - zoomLevel;
+	Atlas* sheet = nullptr;	// every tile type's atlas of a zoomLevel has the same sheet size and regions; only these are read from itint index = maxZoomLevel - zoomLevel;
+	for (size_t i = 0; i < cachedTileAtlases[index].size() && sheet == nullptr; ++i)
+	{
+		sheet = cachedTileAtlases[index][i];
+	}
+	if (sheet == nullptr)
+	{
+		return;
+	}
+	int sheetHeight = (int)sheet->GetTexture()->GetImage()->GetHeight();
+	int sheetWidth = (int)sheet->GetTexture()->GetImage()->GetWidth();
+	int sheetTiles = (int)roundf(sheetWidth / (pixelperTile * powf(2.f, zoomLevel * 0.5f)));	// tiles per sheet side, as Atlas::SetGrid counts them
+
+	Transform mapFinal = transform.GetFinalTransform();
+	int height = (int)roundf(frameImage->GetHeight() * mapFinal.scale.y);
+	int width = (int)roundf(frameImage->GetWidth() * mapFinal.scale.x);
+
+	Transform drawFinal = drawTransformer.GetFinalTransform();
+	float cellHeight = pixelperTile * drawFinal.scale.y;
+	float cellWidth = pixelperTile * drawFinal.scale.x;
+	float originY = (float)(height / 2) + drawFinal.position.y - roundf(mapFinal.position.y);
+	float originX = (float)(width / 2) + drawFinal.position.x - roundf(mapFinal.position.x);
+
+	// the chunk window: the definition table cut to the world, from one chunk before the chunk of the first visible tile, kept inside the world
+	Vec2D worldSize = world->getWorldSize();
+	int worldChunkRows = ((int)worldSize.y + tileperChunk - 1) / tileperChunk;
+	int worldChunkColumns = ((int)worldSize.x + tileperChunk - 1) / tileperChunk;
+	int chunkRows = min(groundChunkIndices[index][0], worldChunkRows);
+	int chunkColumns = min(groundChunkIndices[index][1], worldChunkColumns);
+	int firstChunkY = (int)floorf(floorf(-originY / cellHeight + 0.5f) / tileperChunk);
+	int firstChunkX = (int)floorf(floorf(-originX / cellWidth + 0.5f) / tileperChunk);
+
+	RECT range = {};
+	range.top = max(0, min(firstChunkY - 1, worldChunkRows - chunkRows));
+	range.left = max(0, min(firstChunkX - 1, worldChunkColumns - chunkColumns));
+	range.bottom = range.top + chunkRows;
+	range.right = range.left + chunkColumns;
+	if (EqualRect(&range, &groundRange))
+	{
+		return;
+	}
+
+	int boardTileRows = chunkRows * tileperChunk;
+	int boardTileColumns = chunkColumns * tileperChunk;
+	if (groundDC == nullptr || IsRectEmpty(&groundRange))
+	{
+		// a new board. Slot pixels follow the atlas grid, not tile * tile size: whole sheets for every sheetTiles tiles, then the region inside the sheet,
+		// because odd zoomLevels have 11 and 12 pixel tiles and a slot must keep the pixels the atlas gives its tile
+		BITMAPINFO info = {};
+		info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+		info.bmiHeader.biWidth = (boardTileColumns / sheetTiles) * sheetWidth + sheet->GetRegion(boardTileColumns, 0).left;
+		info.bmiHeader.biHeight = -((boardTileRows / sheetTiles) * sheetHeight + sheet->GetRegion(0, boardTileRows).top);
+		info.bmiHeader.biPlanes = 1;
+		info.bmiHeader.biBitCount = 32;
+		info.bmiHeader.biCompression = BI_RGB;
+
+		void* pixels = nullptr;
+		HBITMAP bakedBitmap = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+		if (bakedBitmap == nullptr)
+		{
+			return;
+		}
+
+		HDC bakedDC = CreateCompatibleDC(nullptr);
+		if (bakedDC == nullptr)
+		{
+			DeleteObject(bakedBitmap);
+			return;
+		}
+		SelectObject(bakedDC, bakedBitmap);
+
+		if (groundDC != nullptr)
+		{
+			HBITMAP groundBitmap = (HBITMAP)GetCurrentObject(groundDC, OBJ_BITMAP);
+			DeleteDC(groundDC);
+			DeleteObject(groundBitmap);
+		}
+		groundDC = bakedDC;
+		groundRange = {};
+	}
+
+	// the chunks the board already holds; nothing held makes the whole window one band of rows
+	RECT held = {};
+	if (IntersectRect(&held, &range, &groundRange) == FALSE)
+	{
+		held = { range.left, range.top, range.left, range.top };
+	}
+
+	// bands brought in: chunk rows above and below (all columns), then chunk columns left and right (the rows already held)
+	RECT bands[4] = {
+		{ range.left, range.top, range.right, held.top },
+		{ range.left, held.bottom, range.right, range.bottom },
+		{ range.left, held.top, held.left, held.bottom },
+		{ held.right, held.top, range.right, held.bottom },
+	};
+
+	const vector<vector<Terrain>>& terrains = world->getTerrains();
+	for (const RECT& band : bands)
+	{
+		for (int y = band.top * tileperChunk; y < band.bottom * tileperChunk && y < (int)worldSize.y; ++y)
+		{
+			int slotY = y % boardTileRows;
+			int top = (slotY / sheetTiles) * sheetHeight + sheet->GetRegion(0, slotY).top;
+			for (int x = band.left * tileperChunk; x < band.right * tileperChunk && x < (int)worldSize.x; ++x)
+			{
+				int slotX = x % boardTileColumns;
+				int left = (slotX / sheetTiles) * sheetWidth + sheet->GetRegion(slotX, 0).left;
+
+				Atlas* atlas = cachedTileAtlases[index][(UINT)terrains[y][x].getTileType()];
+				if (atlas == nullptr)
+				{
+					RECT slot = sheet->GetRegion(slotX, slotY);
+					PatBlt(groundDC, left, top, slot.right - slot.left, slot.bottom - slot.top, BLACKNESS);
+					continue;
+				}
+
+				RECT region = atlas->GetRegion(x, y);
+				BitBlt(groundDC, left, top, region.right - region.left, region.bottom - region.top,
+					atlas->GetTexture()->GetDC(), region.left, region.top, SRCCOPY);
+			}
+		}
+	}
+	groundRange = range;
+}
+*/
+#pragma endregion

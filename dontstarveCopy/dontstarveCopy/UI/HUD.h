@@ -6,7 +6,10 @@
 class HUD : public UI
 {
 private:
-	//Minimap minimap;
+	Minimap minimap;
+
+protected:
+		void OnOpen() override;
 
 public:
 	HUD();
@@ -14,4 +17,6 @@ public:
 
 	virtual void update();
 	virtual void render(HDC hdc);
+
+	void Resize() override;
 };

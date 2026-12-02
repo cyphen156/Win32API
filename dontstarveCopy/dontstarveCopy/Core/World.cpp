@@ -51,21 +51,21 @@ void World::SetWorldSize(bool isLarge)
 {
     if (isLarge)
     {
-        wldSize.x = WSLARGE;
         wldSize.y = WSLARGE;
+        wldSize.x = WSLARGE;
     }
     else
     {
-        wldSize.x = WSREGULAR;
         wldSize.y = WSREGULAR;
+        wldSize.x = WSREGULAR;
     }
-    terrains.resize(wldSize.x);
-    for (int x = 0; x < wldSize.x; ++x)
+    terrains.resize(wldSize.y);
+    for (int y = 0; y < wldSize.y; ++y)
     {
-        terrains[x].reserve(wldSize.y);
-        for (int y = 0; y < wldSize.y; ++y)
+        terrains[y].reserve(wldSize.x);
+        for (int x = 0; x < wldSize.x; ++x  )
         {
-            terrains[x].push_back(Terrain(BiomeType::Water, TileType::OceanCoastal, Vec2D(x, y)));
+            terrains[y].push_back(Terrain(BiomeType::Water, TileType::OceanCoastal, Vec2D(x, y)));
         }
     }
     setSpawnPos(wldSize * Vec2D(TILESIZE, TILESIZE) / Vec2D(2, 2));
@@ -81,15 +81,15 @@ void World::Render(HDC hdc)
     SetStretchBltMode(hdc, COLORONCOLOR);
 
 	RECT view = CameraMgr::GetInst()->GetViewArea();    // 카메라 기준 절두 영역 확보 및 컬링
-    int firstX = max((int)floor((float)view.left / TILESIZE + 0.5f), 0);
-    int lastX = min((int)ceil((float)view.right / TILESIZE + 0.5f), (int)wldSize.x);
     int firstY = max((int)floor((float)view.top / TILESIZE + 0.5f), 0);
     int lastY = min((int)ceil((float)view.bottom / TILESIZE + 0.5f), (int)wldSize.y);
-    for (int x = firstX; x < lastX; ++x)
+    int firstX = max((int)floor((float)view.left / TILESIZE + 0.5f), 0);
+    int lastX = min((int)ceil((float)view.right / TILESIZE + 0.5f), (int)wldSize.x);
+    for (int y = firstY; y < lastY; ++y)
     {
-        for (int y = firstY; y < lastY; ++y)
+        for (int x = firstX; x < lastX; ++x)
         {
-            terrains[x][y].render(hdc);
+            terrains[y][x].render(hdc);
         }
     }
 }

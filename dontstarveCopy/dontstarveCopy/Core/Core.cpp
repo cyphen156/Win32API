@@ -73,6 +73,8 @@ int Core::init(HWND hWnd, RECT* windowInfo)
 	m_hBit = CreateCompatibleBitmap(m_hdc, (int)(m_ptWinInfo->right - m_ptWinInfo->left), (int)(m_ptWinInfo->bottom - m_ptWinInfo->top));
 	m_MemDC = CreateCompatibleDC(m_hdc);
 
+	ChangeScene(SceneType::START);
+
 	return S_OK;
 }
 void Core::progress()

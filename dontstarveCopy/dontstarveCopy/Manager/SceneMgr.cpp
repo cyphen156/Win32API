@@ -6,6 +6,7 @@
 #include "World.h"
 #include "WorldGenerator.h"
 #include "EnumString.h"
+#include "CameraMgr.h"
 #include "UIMgr.h"
 
 SceneMgr::SceneMgr() : m_arrScene{}, m_pCurScene{} {};
@@ -41,8 +42,6 @@ void SceneMgr::init()
 		}
 		m_pCurScene->SetWorld(wld);
 	}
-	m_pCurScene->Enter();
-	UIMgr::GetInst()->Refresh(L"Map");
 }
 
 void SceneMgr::update()
@@ -74,4 +73,8 @@ void SceneMgr::ChangeScene(SceneType next)
 	m_pCurScene = m_arrScene[(UINT)next];
 	m_pCurScene->Enter();
 	UIMgr::GetInst()->Refresh(L"Map");
+
+	// 씬 전환 시 카메라 위치 갱신 및 HUD UI 활성화
+	CameraMgr::GetInst()->Update();
+	UIMgr::GetInst()->OpenTargetUI(L"HUD");
 }

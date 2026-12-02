@@ -20,8 +20,10 @@ public:
 	void render(HDC hdc);
 
 	void ToggleMap();
+	void OpenTargetUI(const wstring& target);
 
 	void Execute(const InputContext& ctx);	
 	void Refresh(const wstring& target);
 	const Transform& GetCanvas() { return canvas; }
+	Vec2D GetWindowResolution() { return canvas.scale * canvasResolution; }
 };

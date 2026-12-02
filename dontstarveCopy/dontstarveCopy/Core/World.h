@@ -40,7 +40,8 @@ public:
     void Render(HDC hdc);
 
     WorldType getWorldType() { return worldType; }
-    Vec2D getWorldSize() { return wldSize; }
-    Vec2D getSpawnPos() { return spawnPos; }
+    Vec2D getWorldSize() const { return wldSize; }
+    Vec2D getSpawnPos() const { return spawnPos; }
     vector<vector<Terrain>>& getTerrains() { return terrains; }
+    const vector<vector<Terrain>>& getTerrains() const { return terrains; }
 };

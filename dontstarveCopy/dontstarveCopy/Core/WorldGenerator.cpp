@@ -17,7 +17,7 @@
 
 int WorldGenerator::calcDist(const POINT& a, const POINT& b)
 {
-    return sqrt(pow(a.x - b.x, 2) + pow(a.y - b.y, 2));
+    return sqrt(pow(a.y - b.y, 2) + pow(a.x - b.x, 2));
 }
 
 // Prim 알고리즘 MST
@@ -70,7 +70,7 @@ vector<pair<int, int>> WorldGenerator::generateMST(const vector<POINT>& biomeCen
 void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeType biome, vector<vector<Terrain>>& worldMap, int worldWidth, int worldHeight)
 {
     std::priority_queue<std::pair<int, std::pair<int, int>>, std::vector<std::pair<int, std::pair<int, int>>>, std::greater<std::pair<int, std::pair<int, int>>>> q;
-    std::vector<std::vector<bool>> visited(worldWidth, std::vector<bool>(worldHeight, false));
+    std::vector<std::vector<bool>> visited(worldHeight, std::vector<bool>(worldWidth, false));
     q.push({ 0, { center.x, center.y } });  // 중심 좌표에서 시작
 
     int placedTiles = 0;
@@ -82,25 +82,25 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
         POINT current = { q.top().second.first, q.top().second.second };
         q.pop();
 
-        int intX = current.x;
         int intY = current.y;
+        int intX = current.x;
 
         // 월드 경계를 넘지 않도록 범위 검사 추가
-        if (intX >= 0 && intX < worldWidth && intY >= 0 && intY < worldHeight && !visited[intX][intY])
+        if (intY >= 0 && intY < worldHeight && intX >= 0 && intX < worldWidth && !visited[intY][intX])
         {
-            visited[intX][intY] = true;
+            visited[intY][intX] = true;
 
             // 다른 바이옴 타일일 경우 건너뜀
-            if (worldMap[intX][intY].getBiomeType() != BiomeType::Water && worldMap[intX][intY].getBiomeType() != biome)
+            if (worldMap[intY][intX].getBiomeType() != BiomeType::Water && worldMap[intY][intX].getBiomeType() != biome)
             {
                 continue;
             }
 
             // 물일 경우에만 타일 배치
-            if (worldMap[intX][intY].getBiomeType() == BiomeType::Water)
+            if (worldMap[intY][intX].getBiomeType() == BiomeType::Water)
             {
-                worldMap[intX][intY].setBiomeType(biome);
-                worldMap[intX][intY].setTileType(biomeDefs[(UINT)biome].tiles[0]);
+                worldMap[intY][intX].setBiomeType(biome);
+                worldMap[intY][intX].setTileType(biomeDefs[(UINT)biome].tiles[0]);
                 placedTiles++;
             }
 
@@ -108,9 +108,9 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
             for (const auto& dir : directions)
             {
                 POINT nextTile = { intX + dir.first, intY + dir.second };
-                if (nextTile.x >= 0 && nextTile.x < worldWidth && nextTile.y >= 0 && nextTile.y < worldHeight && !visited[nextTile.x][nextTile.y])
+                if (nextTile.y >= 0 && nextTile.y < worldHeight && nextTile.x >= 0 && nextTile.x < worldWidth && !visited[nextTile.y][nextTile.x])
                 {
-                    int squaredDistance = (nextTile.x - center.x) * (nextTile.x - center.x) + (nextTile.y - center.y) * (nextTile.y - center.y);
+                    int squaredDistance = (nextTile.y - center.y) * (nextTile.y - center.y) + (nextTile.x - center.x) * (nextTile.x - center.x);
                     q.push({ squaredDistance, { nextTile.x, nextTile.y } });
                 }
             }
@@ -130,19 +130,19 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
     LARGE_INTEGER seed = {};
     QueryPerformanceCounter(&seed);
     srand((unsigned int)seed.QuadPart);
-    int worldWidth = (int)worldMap.size();
-    int worldHeight = (int)worldMap[0].size();
+    int worldHeight = (int)worldMap.size();
+    int worldWidth = (int)worldMap[0].size();
 
     // 세계 타입에 선언된 바이옴 생성
     std::vector<BiomeType> biomes = worldDefs[worldType].biomes;
 
     // 중심좌표
-    int centerX = worldWidth / 2;
     int centerY = worldHeight / 2;
+    int centerX = worldWidth / 2;
 
     // 바이옴당 타일 수 계산 및 조정
     float landPercentage = 0.35f;
-    int maxChangeTile = static_cast<int>(worldWidth * worldHeight * landPercentage);
+    int maxChangeTile = static_cast<int>(worldHeight * worldWidth * landPercentage);
     vector<int> biomeTileTargets(biomes.size());
     for (size_t i = 0; i < biomes.size(); ++i)
     {
@@ -161,8 +161,8 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
         {
             double angle = (i - 1) * 2 * PI / (biomes.size() - 1);
             double distance = spawnRadius + sqrt(biomeTileTargets[i] / PI);
-            newCenter.x = centerX + lround(cos(angle) * distance);
             newCenter.y = centerY + lround(sin(angle) * distance);
+            newCenter.x = centerX + lround(cos(angle) * distance);
         }
 
         biomeCenters.push_back(newCenter); // 유효한 중심 추가
@@ -176,35 +176,35 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
         POINT start = biomeCenters[i];
         POINT end = biomeCenters[0];
 
-        int deltaX = end.x - start.x;
         int deltaY = end.y - start.y;
-        int steps = max(abs(deltaX), abs(deltaY));
+        int deltaX = end.x - start.x;
+        int steps = max(abs(deltaY), abs(deltaX));
 
-        float xIncrement = deltaX / static_cast<float>(steps);
         float yIncrement = deltaY / static_cast<float>(steps);
+        float xIncrement = deltaX / static_cast<float>(steps);
 
-        float currentX = start.x;
         float currentY = start.y;
+        float currentX = start.x;
 
         for (int j = 0; j <= steps; ++j)
         {
-            int intX = static_cast<int>(currentX);
             int intY = static_cast<int>(currentY);
+            int intX = static_cast<int>(currentX);
 
-            if (intX >= 0 && intX < worldWidth && intY >= 0 && intY < worldHeight)
+            if (intY >= 0 && intY < worldHeight && intX >= 0 && intX < worldWidth)
             {
-                if (worldMap[intX][intY].getBiomeType() != BiomeType::Water)
+                if (worldMap[intY][intX].getBiomeType() != BiomeType::Water)
                 {
                     break;
                 }
 
-                worldMap[intX][intY].setBiomeType(biomes[i]);
-                worldMap[intX][intY].setTileType(biomeDefs[(UINT)biomes[i]].tiles[0]);
+                worldMap[intY][intX].setBiomeType(biomes[i]);
+                worldMap[intY][intX].setTileType(biomeDefs[(UINT)biomes[i]].tiles[0]);
                 biomeTileTargets[i]--;
             }
 
-            currentX += xIncrement;
             currentY += yIncrement;
+            currentX += xIncrement;
         }
     }
 
@@ -228,11 +228,11 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
     }
 
     // 타일 세트 로딩
-    for (int x = 0; x < worldWidth; ++x)
+    for (int y = 0; y < worldHeight; ++y)
     {
-        for (int y = 0; y < worldHeight; ++y)
+        for (int x = 0; x < worldWidth; ++x)
         {
-            TileDef& tileDef = tileDefs[(UINT)worldMap[x][y].getTileType()];
+            TileDef& tileDef = tileDefs[(UINT)worldMap[y][x].getTileType()];
             if (tileDef.tiles[0].texture != nullptr)
             {
                 continue;

@@ -69,6 +69,18 @@ void UIMgr::ToggleMap()
 	focusedUI = isOpen ? uis[1] : nullptr;
 }
 
+void UIMgr::OpenTargetUI(const wstring& target)
+{
+	for (size_t i = 0; i < uis.size(); ++i)
+	{
+		if (uis[i]->GetName() == target)
+		{
+			uis[i]->SetOpen(true);
+			return;
+		}
+	}
+}
+
 void UIMgr::Execute(const InputContext& ctx)
 {
 	if (focusedUI != nullptr)

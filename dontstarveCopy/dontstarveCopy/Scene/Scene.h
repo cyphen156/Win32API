@@ -43,9 +43,9 @@ public:
 		}
 	}
 
-	const vector<Object*>& GetObjectGroup(ObjType objType) { return m_arrObj[(UINT)objType]; }
+	const vector<Object*>& GetObjectGroup(ObjType objType) const { return m_arrObj[(UINT)objType]; }
 
-	World* GetWorld() { return world; }
+	const World* GetWorld() const { return world; }
 	void SetWorld(World* ownedWorld) { world = ownedWorld; }
 	
 	void DeleteAll();
