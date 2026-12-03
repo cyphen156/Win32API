@@ -10,6 +10,7 @@ private:
 
 protected:
 		void OnOpen() override;
+		void OnClose() override;
 
 public:
 	HUD();
@@ -18,5 +19,8 @@ public:
 	virtual void update();
 	virtual void render(HDC hdc);
 
+	void Execute(const InputContext& ctx) override;
+
+	void Refresh() override;
 	void Resize() override;
 };

@@ -22,8 +22,9 @@ public:
 	void ToggleMap();
 	void OpenTargetUI(const wstring& target);
 
-	void Execute(const InputContext& ctx);	
+	void Execute(const InputContext& ctx);
 	void Refresh(const wstring& target);
 	const Transform& GetCanvas() { return canvas; }
+	Vec2D GetCanvasResolution() { return canvasResolution; }
 	Vec2D GetWindowResolution() { return canvas.scale * canvasResolution; }
 };

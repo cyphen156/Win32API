@@ -19,7 +19,6 @@ protected:
 	static const int tileperChunk;
 	static const int groundChunkIndices[13][2];	// chunk index range of groundDC per zoomLevel: y in [0, [0]), x in [0, [1])
 	static const int groundChunkPixels[13][5];
-	static const POINT groundDCSize;
 	static const float maxZoomScale;
 	static const int maxZoomLevel;
 	static const int minZoomLevel;
@@ -27,10 +26,12 @@ protected:
 	static const Scene* scene;
 
 	int zoomLevel;
+	int bakeLevelOffset;
 	Transform drawTransformer;
 	bool isIconDirty;
 
 	// cached DC
+	POINT groundDCSize;	// size of groundDC and iconDC: the largest chunk area at the levels this map bakes at
 	RECT groundRange;	// chunks held in groundDC, [left, right) * [top, bottom) in chunk numbers
 	POINT groundPivot;	// slot the first chunk of groundRange sits in: DrawGround draws from here to the end, then from 0 back to here
 	static POINT maxChunkCounts;	// chunks the world is cut into, set by Refresh
@@ -38,9 +39,12 @@ protected:
 	HDC groundDC;
 	HDC iconDC;
 	HDC frameDC;
+	HDC drawDC;
 
 protected:
-	void OnOpen();
+	void InitBoards();
+
+	void OnOpen() override;
 	
 	void PrepareIcons();
 	void BakeChunk(POINT chunk);

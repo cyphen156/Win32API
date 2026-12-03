@@ -28,6 +28,8 @@ void UIMgr::init()
 	{
 		uis[i]->SetParent(&canvas);
 	}
+
+	focusedUI = uis[0];	// the HUD takes the input until the map opens
 }
 
 void UIMgr::update()
@@ -65,8 +67,20 @@ void UIMgr::ToggleMap()
 {
 	bool isOpen = !uis[1]->IsOpen();
 	GameMgr::GetInst()->SetPause(isOpen);
-	uis[1]->SetOpen(isOpen);
-	focusedUI = isOpen ? uis[1] : nullptr;
+
+	for (size_t i = 0; i < uis.size(); ++i)
+	{
+		if (i == 1)
+		{
+			uis[i]->SetOpen(isOpen);
+		}
+		else
+		{
+			uis[i]->SetOpen(!isOpen);
+		}
+	}
+	
+	focusedUI = isOpen ? uis[1] : uis[0];
 }
 
 void UIMgr::OpenTargetUI(const wstring& target)

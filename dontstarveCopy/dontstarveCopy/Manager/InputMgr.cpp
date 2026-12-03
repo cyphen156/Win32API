@@ -109,8 +109,11 @@ void InputMgr::update()
 		switch (events[i].eEvent)
 		{
 		case EVENT_TYPE::MOUSE_MOVE:
-			context.mouse.pos = Vec2D(GET_X_LPARAM(events[i].lParam), GET_Y_LPARAM(events[i].lParam));
+		{
+			const POINT resolution = Core::GetInst()->GetResolution();
+			context.mouse.pos = Vec2D(GET_X_LPARAM(events[i].lParam) - (int)(resolution.x / 2), GET_Y_LPARAM(events[i].lParam) - (int)(resolution.y / 2));
 			break;
+		}
 		case EVENT_TYPE::KEY_INPUT:
 			for (int j = 0; j < (int)KEY::LAST; ++j)
 			{

@@ -2,11 +2,6 @@
 #include "HUD.h"
 #include "Core.h"
 
-void HUD::OnOpen()
-{
-	minimap.SetOpen(true);
-}
-
 HUD::HUD() : UI(L"HUD")
 {
 	minimap.SetParent(&transform);
@@ -14,6 +9,16 @@ HUD::HUD() : UI(L"HUD")
 
 HUD::~HUD()
 {
+}
+
+void HUD::OnOpen()
+{
+	minimap.SetOpen(true);
+}
+
+void HUD::OnClose()
+{
+	minimap.SetOpen(false);
 }
 
 void HUD::update()
@@ -28,8 +33,21 @@ void HUD::render(HDC hdc)
 {
 	if (minimap.IsOpen())
 	{
-		//minimap.render(hdc);
+		minimap.render(hdc);
 	}
+}
+
+void HUD::Execute(const InputContext& ctx)
+{
+	if (minimap.IsOpen())
+	{
+		minimap.Execute(ctx);
+	}
+}
+
+void HUD::Refresh()
+{
+	minimap.Refresh();
 }
 
 void HUD::Resize()
