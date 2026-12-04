@@ -5,15 +5,11 @@
 #include "Monster.h"
 #include "Pigman.h"
 #include "Spider.h"
-#include "Core.h"
 #include "PathMgr.h"
-#include "ResourceMgr.h"
 #include "CollisionMgr.h"
 #include "SceneMgr.h"
-#include "InputMgr.h"
 #include "World.h"
 #include <cmath>
-#include "EnumString.h"
 #include "CameraMgr.h"
 
 Scene_Start::Scene_Start()

@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "HUD.h"
-#include "Core.h"
 
 HUD::HUD() : UI(L"HUD")
 {

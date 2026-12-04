@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "Map.h"
-#include "Core.h"
 #include "SceneMgr.h"
 #include "Scene.h"
 #include "World.h"

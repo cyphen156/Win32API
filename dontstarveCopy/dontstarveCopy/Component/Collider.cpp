@@ -1,7 +1,5 @@
 #include "pch.h"
 #include "Collider.h"
-#include "Core.h"
-#include "SelectGDI.h"
 
 UINT Collider::g_iNextID = 0;
 

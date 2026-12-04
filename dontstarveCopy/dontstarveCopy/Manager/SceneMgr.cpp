@@ -2,10 +2,8 @@
 #include "SceneMgr.h"
 #include "Scene_Start.h"
 #include "Scene_Cave.h"
-#include "EventMgr.h"
 #include "World.h"
 #include "WorldGenerator.h"
-#include "EnumString.h"
 #include "CameraMgr.h"
 #include "UIMgr.h"
 

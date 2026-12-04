@@ -19,7 +19,7 @@ public:
 	~Animator();
 
 	/**
-	* CreateAnimation(텍스쳐, 시작위치, 프레임 사이즈, 프레임 간격)
+	* CreateAnimation(이름, 프레임 텍스쳐들, 프레임 지속 시간, 오프셋)
 	*/
 	void CreateAnimation(const wstring& name
 		, vector<Texture*> frames

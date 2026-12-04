@@ -2,7 +2,7 @@
 #include "UI.h"
 #include "Minimap.h"
 
-// 게임 화면 위에 늘 떠 있는 정보. 멈춤을 요청하지 않는다
+// 게임 화면 위에 떠 있는 정보. 지도가 열려 있는 동안에는 닫힌다. 멈춤을 요청하지 않는다
 class HUD : public UI
 {
 private:

@@ -4,7 +4,6 @@
 #include "Texture.h"
 #include "PathMgr.h"
 #include <map>
-#include <filesystem>
 
 ResourceMgr::ResourceMgr()
 {

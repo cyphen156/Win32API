@@ -3,7 +3,6 @@
 #include "SceneMgr.h"
 #include "CameraMgr.h"
 #include "CollisionMgr.h"
-#include "UIMgr.h"
 
 GameMgr::GameMgr()
 	: isPaused(false)

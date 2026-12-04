@@ -1,7 +1,6 @@
 #pragma once
 #include "Core/Resource.h"
 #include "gdiplus.h"
-#include <cassert>
 
 class Texture : public Resource
 {

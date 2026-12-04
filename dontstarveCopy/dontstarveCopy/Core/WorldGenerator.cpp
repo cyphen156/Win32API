@@ -120,7 +120,7 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
     biomeTiles -= placedTiles;
 }
 
-// 바이옴별 중심좌표 생성
+// 월드 생성. 타일을 다 채우지 못한 바이옴이 있으면 다시 시도(모두 tryCount번까지)
 bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*& world)
 {
     World* wld = new World(worldType);
@@ -165,7 +165,7 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
             newCenter.x = centerX + lround(cos(angle) * distance);
         }
 
-        biomeCenters.push_back(newCenter); // 유효한 중심 추가
+        biomeCenters.push_back(newCenter); // 중심 추가
     }
 
     bfsExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], worldMap, worldWidth, worldHeight);

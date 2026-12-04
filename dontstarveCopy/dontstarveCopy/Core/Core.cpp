@@ -1,11 +1,9 @@
 #include "pch.h"
 #include "Core.h"
-#include "Object.h"
 #include "TimeMgr.h"
 #include "PathMgr.h"
 #include "InputMgr.h"
 #include "GameMgr.h"
-#include "ResourceMgr.h"
 #include "EventMgr.h"
 #include "CameraMgr.h"
 #include "UIMgr.h"
@@ -120,7 +118,7 @@ void Core::update()
 
 void Core::render()
 {
-	// 렌더 비트맵생성
+	// 백 버퍼에 비트맵을 선택하고 지우기
 	HBITMAP hOldBit = (HBITMAP)SelectObject(m_MemDC, m_hBit);
 	PatBlt(m_MemDC, 0, 0, (int)m_ptWinInfo->right, (int)m_ptWinInfo->bottom, BLACKNESS);
 

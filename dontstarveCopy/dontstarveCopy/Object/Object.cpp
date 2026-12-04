@@ -1,6 +1,5 @@
 #include "pch.h"
 #include "Object.h"
-#include "TimeMgr.h"
 
 Object::Object()
 	: m_Pos{}

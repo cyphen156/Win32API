@@ -2,8 +2,6 @@
 #include "World.h"
 #include "CameraMgr.h"
 #include <cmath>
-#include <cstdlib>
-#include <ctime>
 
 const WorldDef worldDefs[END] =
 {
