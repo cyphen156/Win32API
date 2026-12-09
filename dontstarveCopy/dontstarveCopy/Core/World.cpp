@@ -33,8 +33,9 @@ const WorldDef worldDefs[END] =
     },
 };
 
-World::World(WorldType type)
+World::World(WorldType type, unsigned int seed)
     : worldType(type)
+    , seed(seed)
     , wldSize(0, 0)
     , terrains{}
     , spawnPos(0, 0)

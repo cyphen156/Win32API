@@ -152,7 +152,7 @@
     <ClInclude Include="Core\BehaviorMask.h" />
     <ClInclude Include="Core\Sprite.h" />
     <ClInclude Include="Core\StateMachine.h" />
-    <ClInclude Include="Interface\IHittable.h" />
+    <ClInclude Include="Interface\Event\IHittable.h" />
     <ClInclude Include="Manager\CameraMgr.h" />
     <ClInclude Include="Core\Animation.h" />
     <ClInclude Include="Component\Animator.h" />
@@ -171,6 +171,8 @@
     <ClInclude Include="Manager\GameMgr.h" />
     <ClInclude Include="Object\Pigman.h" />
     <ClInclude Include="Object\Spider.h" />
+    <ClInclude Include="Scene\Scene_Forest.h" />
+    <ClInclude Include="UI\Menu.h" />
     <ClInclude Include="UI\UI.h" />
     <ClInclude Include="UI\Map.h" />
     <ClInclude Include="UI\HUD.h" />
@@ -200,6 +202,10 @@
     <ClInclude Include="Core\World.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClInclude>
+    <ClInclude Include="UI\Widget\Button.h" />
+    <ClInclude Include="UI\Widget\RadioButton.h" />
+    <ClInclude Include="UI\Widget\TextField.h" />
+    <ClInclude Include="UI\Widget\Widget.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Component\MonsterController.cpp" />
@@ -242,6 +248,8 @@
     <ClCompile Include="Manager\GameMgr.cpp" />
     <ClCompile Include="Object\Pigman.cpp" />
     <ClCompile Include="Object\Spider.cpp" />
+    <ClCompile Include="Scene\Scene_Forest.cpp" />
+    <ClCompile Include="UI\Menu.cpp" />
     <ClCompile Include="UI\UI.cpp" />
     <ClCompile Include="UI\Map.cpp" />
     <ClCompile Include="UI\HUD.cpp" />
@@ -270,6 +278,10 @@
     <ClCompile Include="Core\World.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="UI\Widget\Button.cpp" />
+    <ClCompile Include="UI\Widget\RadioButton.cpp" />
+    <ClCompile Include="UI\Widget\TextField.cpp" />
+    <ClCompile Include="UI\Widget\Widget.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="dontstarveCopy.rc" />

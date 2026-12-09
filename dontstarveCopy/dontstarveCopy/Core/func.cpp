@@ -30,3 +30,12 @@ void ChangeScene(SceneType next)
 	EventMgr::GetInst()->AddEvent(event);
 }
 
+void CreateScene(SceneType sceneType, World* world)
+{
+	tEvent event = {};
+	event.eEvent = EVENT_TYPE::CREATE_SCENE;
+	event.lParam = (DWORD)sceneType;
+	event.wParam = (DWORD_PTR)world;
+
+	EventMgr::GetInst()->AddEvent(event);
+}

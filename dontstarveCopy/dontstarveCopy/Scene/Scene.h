@@ -50,5 +50,11 @@ public:
 	
 	void DeleteAll();
 	void DeleteGroup(ObjType target);
+
+protected:
+	virtual void OnCreate() {};
+	virtual void OnDestroy() {};
+
+	friend class SceneMgr;
 };
 

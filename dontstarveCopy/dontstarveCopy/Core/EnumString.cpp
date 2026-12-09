@@ -7,6 +7,7 @@ wstring EnumString::ToWString(SceneType type)
 	{
 		case SceneType::START: return L"START";
 		case SceneType::CAVE:  return L"CAVE";
+		case SceneType::FOREST: return L"FOREST";
 
 		case SceneType::END:   return L"END";
 		default:               return L"END";

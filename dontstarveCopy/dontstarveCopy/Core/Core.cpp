@@ -98,12 +98,14 @@ void Core::CreateBrushPen()
 {
 	// brush
 	m_arrBrush[(UINT)BRUSH_TYPE::HOLLOW] = (HBRUSH)GetStockObject(HOLLOW_BRUSH);
+	m_arrBrush[(UINT)BRUSH_TYPE::WHITE] = (HBRUSH)GetStockObject(WHITE_BRUSH);
 
 	// pen
 	m_arrPen[(UINT)PEN_TYPE::RED] = (HPEN)CreatePen(PS_SOLID, 1, RGB(255, 0, 0));
 	m_arrPen[(UINT)PEN_TYPE::GREEN] = (HPEN)CreatePen(PS_SOLID, 1, RGB(0, 255, 0));
 	m_arrPen[(UINT)PEN_TYPE::BLUE] = (HPEN)CreatePen(PS_SOLID, 1, RGB(0, 0, 255));
-
+	m_arrPen[(UINT)PEN_TYPE::BLACK] = (HPEN)CreatePen(PS_SOLID, 1, RGB(0, 0, 0));
+	m_arrPen[(UINT)PEN_TYPE::WHITE] = (HPEN)CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
 }
 
 void Core::update()

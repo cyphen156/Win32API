@@ -1,9 +1,11 @@
 #pragma once
 class Object;
+class World;
 
 void CreateObj(Object* createObj, ObjType objType);
 void DeleteObj(Object* deleteObj);
 void ChangeScene(SceneType next);
+void CreateScene(SceneType sceneType, World* world);
 
 template<typename T>
 void Safe_Delete_Vec(std::vector<T>& _vec)

@@ -31,6 +31,7 @@
 enum class SceneType
 {
 	START,
+	FOREST,
 	CAVE,
 
 	END
@@ -104,6 +105,7 @@ enum class TileType
 enum class BRUSH_TYPE
 {
 	HOLLOW,
+	WHITE,
 
 	END
 };
@@ -123,8 +125,9 @@ enum class EVENT_TYPE
 {
 	CREATE_OBJ,
 	DELETE_OBJ,
-	CHANGE_SCENE,
-	HIT,		// lParam IHittable*, wParam 피해량
+	CREATE_SCENE,	// lParam SceneType, wParam World*(/*nullable*/)
+	CHANGE_SCENE,	// lParam SceneType
+	HIT,			// lParam IHittable*, wParam 피해량
 	KEY_INPUT,
 	MOUSE_MOVE,
 

@@ -6,7 +6,7 @@
 class WorldGenerator
 {
 private:
-    static bool tryGenerateWorld(WorldType worldType, int tryCount, World*& world);
+    static bool tryGenerateWorld(WorldType worldType, unsigned int seed, World*& world);
 
     static int calcDist(const POINT& a, const POINT& b);
     static vector<pair<int, int>> generateMST(const vector<POINT>& biomeCenters);

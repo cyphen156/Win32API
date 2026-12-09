@@ -2,7 +2,7 @@
 #include "EventMgr.h"
 #include "SceneMgr.h"
 #include "Scene.h"
-#include "Interface/IHittable.h"
+#include "Interface/Event/IHittable.h"
 
 EventMgr::EventMgr() {}
 
@@ -28,6 +28,11 @@ void EventMgr::Execute(const tEvent& event)
 		deadObj->SetDead();
 		SceneMgr::GetInst()->GetCurScene()->RemoveObj(deadObj);
 		m_vecDeadObj.push_back(deadObj);
+		break;
+	}
+	case EVENT_TYPE::CREATE_SCENE:
+	{
+		SceneMgr::GetInst()->CreateScene((SceneType)event.lParam, (World*)event.wParam);
 		break;
 	}
 	case EVENT_TYPE::CHANGE_SCENE:

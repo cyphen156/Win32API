@@ -3,6 +3,7 @@
 #include "Core.h"
 #include "UIMgr.h"
 #include "EventMgr.h"
+#include "SceneMgr.h"
 #include <windowsx.h>
 
 int g_arrVK[(int)KEY::LAST] = 
@@ -39,6 +40,28 @@ int g_arrVK[(int)KEY::LAST] =
 	'N',
 	'M',
 
+	'0',
+	'1',
+	'2',
+	'3',
+	'4',
+	'5',
+	'6',
+	'7',
+	'8',
+	'9',
+
+	VK_NUMPAD0,
+	VK_NUMPAD1,
+	VK_NUMPAD2,
+	VK_NUMPAD3,
+	VK_NUMPAD4,
+	VK_NUMPAD5,
+	VK_NUMPAD6,
+	VK_NUMPAD7,
+	VK_NUMPAD8,
+	VK_NUMPAD9,
+
 	VK_LCONTROL,
 	VK_LMENU,		//ALT
 	VK_LSHIFT,
@@ -47,6 +70,7 @@ int g_arrVK[(int)KEY::LAST] =
 	VK_ESCAPE,
 	VK_TAB,
 	VK_CAPITAL,		//CAPSLOCK
+	VK_BACK,		//BACKSPACE
 
 	VK_LBUTTON,
 	VK_RBUTTON,
@@ -133,7 +157,11 @@ void InputMgr::update()
 				case KEY::TAB:
 					if (context.keys[j].eState == KEY_STATE::KEYDOWN)
 					{
-						UIMgr::GetInst()->ToggleMap();
+						SceneType curSceneType = SceneMgr::GetInst()->GetCurSceneType();
+						if (curSceneType == SceneType::FOREST || curSceneType == SceneType::CAVE)
+						{
+							UIMgr::GetInst()->ToggleMap();
+						}
 					}
 					break;
 				case KEY::LBUTTON:

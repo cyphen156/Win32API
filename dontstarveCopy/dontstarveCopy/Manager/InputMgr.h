@@ -44,6 +44,28 @@ enum class KEY
 	N,
 	M,
 
+	ALPHA0,		// 윗줄 숫자 0~9, 숫자 패드 아님
+	ALPHA1,
+	ALPHA2,
+	ALPHA3,
+	ALPHA4,
+	ALPHA5,
+	ALPHA6,
+	ALPHA7,
+	ALPHA8,
+	ALPHA9,
+
+	NUMPAD0,	// 숫자 패드 0~9, NumLock이 켜져 있을 때만
+	NUMPAD1,
+	NUMPAD2,
+	NUMPAD3,
+	NUMPAD4,
+	NUMPAD5,
+	NUMPAD6,
+	NUMPAD7,
+	NUMPAD8,
+	NUMPAD9,
+
 	LCONTROL,
 	LMENU,		//ALT
 	LSHIFT,
@@ -52,6 +74,7 @@ enum class KEY
 	ESCAPE,
 	TAB,
 	CAPITAL,	//CAPSLOCK
+	BACK,		//BACKSPACE
 
 	LBUTTON,
 	RBUTTON,

@@ -1,11 +1,11 @@
 #include "pch.h"
 #include "SceneMgr.h"
 #include "Scene_Start.h"
+#include "Scene_Forest.h"
 #include "Scene_Cave.h"
 #include "World.h"
+#include "EnumString.h"
 #include "WorldGenerator.h"
-#include "CameraMgr.h"
-#include "UIMgr.h"
 
 SceneMgr::SceneMgr() : m_arrScene{}, m_pCurScene{} {};
 
@@ -21,29 +21,15 @@ SceneMgr::~SceneMgr()
 };
 void SceneMgr::init()
 {
-	m_arrScene[(UINT)SceneType::START] = new Scene_Start;
-	m_arrScene[(UINT)SceneType::START]->SetName(L"Start Scene");
-	m_arrScene[(UINT)SceneType::CAVE] = new Scene_Cave;
-	m_arrScene[(UINT)SceneType::CAVE]->SetName(L"Cave Scene");
-
-	// 시작 씬 지정
-	m_pCurScene = m_arrScene[(UINT)SceneType::START];
-
-	if (m_pCurScene->GetWorld() == nullptr)
-	{
-		int tryCount = 50;
-		World* wld = nullptr;
-		if (WorldGenerator::tryGenerateWorld(WorldType::Forest, tryCount, wld) == false)
-		{
-			MessageBox(nullptr, L"월드 생성 실패!", L"Error", MB_OK);
-			return;
-		}
-		m_pCurScene->SetWorld(wld);
-	}
+	CreateScene(SceneType::START, nullptr);
 }
 
 void SceneMgr::update()
 {
+	if (m_pCurScene == nullptr)
+	{
+		return;
+	}
 	m_pCurScene->update();
 
 	m_pCurScene->finalupdate();
@@ -51,28 +37,127 @@ void SceneMgr::update()
 
 void SceneMgr::render(HDC hdc)
 {
+	if (m_pCurScene == nullptr)
+	{
+		return;
+	}
 	m_pCurScene->render(hdc);
+}
+
+SceneType SceneMgr::GetCurSceneType()
+{
+	if (m_pCurScene == nullptr)
+	{
+		return SceneType::END;
+	}
+
+	for (UINT i = 0; i < (UINT)SceneType::END; ++i)
+	{
+		if (m_arrScene[i] != m_pCurScene)
+		{
+			continue;
+		}
+		return (SceneType)i;
+	}
+	return SceneType::END;
 }
 
 void SceneMgr::ChangeScene(SceneType next)
 {
-	if (m_arrScene[(UINT)next]->GetWorld() == nullptr)
+	switch (next)
 	{
-		int tryCount = 50;
-		World* wld = nullptr;
-		if (WorldGenerator::tryGenerateWorld(next == SceneType::CAVE ? WorldType::Cave : WorldType::Forest, tryCount, wld) == false)
+	case SceneType::START:
+		break;
+	case SceneType::FOREST:
+	case SceneType::CAVE:
+	{
+		if (m_arrScene[(UINT)next] != nullptr)
 		{
-			MessageBox(nullptr, L"월드 생성 실패!, 기존 월드로 돌아갑니다.", L"Error", MB_OK);
-			return;
+			break;
 		}
-		m_arrScene[(UINT)next]->SetWorld(wld);
+
+		// 첫 시도는 지금 씬의 월드와 같은 시드 (지금 씬에 월드가 없으면 무작위)
+		LARGE_INTEGER randomSeed = {};
+		QueryPerformanceCounter(&randomSeed);
+		const World* currentWorld = m_pCurScene == nullptr ? nullptr : m_pCurScene->GetWorld();
+		unsigned int seed = currentWorld == nullptr ? (unsigned int)randomSeed.QuadPart : currentWorld->getSeed();
+
+		// 안 되면 무작위 시드로 될 때까지
+		World* world = nullptr;
+		while (TryGenerateWorld(next, seed, world) == false)
+		{
+			QueryPerformanceCounter(&randomSeed);
+			seed = (unsigned int)randomSeed.QuadPart;
+		}
+		CreateScene(next, world);
+		break;
 	}
-	m_pCurScene->Exit();
+	case SceneType::END:
+		return;
+	default:
+		MessageBox(nullptr, L"존재하지 않는 씬으로 전환 시도!, 기존 씬으로 돌아갑니다.", L"Error", MB_OK);
+		return;
+	}
+
+	if (m_pCurScene != nullptr)
+	{
+		m_pCurScene->Exit();
+	}
 	m_pCurScene = m_arrScene[(UINT)next];
 	m_pCurScene->Enter();
-	UIMgr::GetInst()->Refresh(L"Map");
-	UIMgr::GetInst()->Refresh(L"HUD");
-	// 씬 전환 시 카메라 위치 갱신 및 HUD UI 활성화
-	CameraMgr::GetInst()->Update();
-	UIMgr::GetInst()->OpenTargetUI(L"HUD");
+}
+
+bool SceneMgr::TryGenerateWorld(SceneType target, unsigned int seed, World*& world)
+{
+	WorldType worldType = WorldType::END;
+	switch (target)
+	{
+	case SceneType::FOREST:
+		worldType = WorldType::Forest;
+		break;
+	case SceneType::CAVE:
+		worldType = WorldType::Cave;
+		break;
+	default:
+		return false;
+	}
+	return WorldGenerator::tryGenerateWorld(worldType, seed, world);
+}
+
+bool SceneMgr::CreateScene(SceneType type, World* world)
+{
+	Scene* scene = nullptr;
+	switch (type)
+	{
+	case SceneType::START:
+		scene = new Scene_Start;
+		break;
+
+	case SceneType::FOREST:
+		scene = new Scene_Forest;
+		break;
+
+	case SceneType::CAVE:
+		scene = new Scene_Cave;
+		break;
+
+	case SceneType::END:
+		break;
+	default:
+		break;
+	}
+
+	// 씬 생성 실패 시 false 반환
+	if (scene == nullptr)
+	{
+		delete world;
+		return false;
+	}
+
+	scene->SetName(EnumString::ToWString(type));
+	scene->SetWorld(world);
+	scene->OnCreate();
+
+	m_arrScene[(UINT)type] = scene;
+	return true;
 }

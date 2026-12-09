@@ -24,12 +24,13 @@ extern const WorldDef worldDefs[END];
 class World {
 private:
     WorldType worldType;
+    unsigned int seed;
     Vec2D wldSize;
     vector<vector<Terrain>> terrains;
     Vec2D spawnPos;
 
 public:
-    World(WorldType type);
+    World(WorldType type, unsigned int seed);
     ~World();
 
     // 월드 크기 지정
@@ -40,6 +41,7 @@ public:
     void Render(HDC hdc);
 
     WorldType getWorldType() { return worldType; }
+    unsigned int getSeed() const { return seed; }
     Vec2D getWorldSize() const { return wldSize; }
     Vec2D getSpawnPos() const { return spawnPos; }
     vector<vector<Terrain>>& getTerrains() { return terrains; }

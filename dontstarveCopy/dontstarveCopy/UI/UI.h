@@ -30,4 +30,5 @@ public:
 	void SetOpen(bool open);
 
 	void SetParent(Transform* parent);
+	Transform& GetTransform() { return transform; }
 };

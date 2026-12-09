@@ -3,7 +3,7 @@
 #include "Texture.h"
 #include "StateMachine.h"
 
-#include "Interface/IHittable.h"
+#include "Interface/Event/IHittable.h"
 
 class Texture;
 class MonsterController;

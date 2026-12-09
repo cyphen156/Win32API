@@ -32,4 +32,3 @@ public:
 	HBRUSH GetBrush(BRUSH_TYPE type) { return m_arrBrush[(UINT)type]; }
 	HPEN GetPen(PEN_TYPE type) { return m_arrPen[(UINT)type]; }
 };
-

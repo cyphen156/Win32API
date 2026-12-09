@@ -120,16 +120,14 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
     biomeTiles -= placedTiles;
 }
 
-// 월드 생성. 타일을 다 채우지 못한 바이옴이 있으면 다시 시도(모두 tryCount번까지)
-bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*& world)
+// 월드 생성. 타일을 다 채우지 못한 바이옴이 있으면 실패
+bool WorldGenerator::tryGenerateWorld(WorldType worldType, unsigned int seed, World*& world)
 {
-    World* wld = new World(worldType);
+    World* wld = new World(worldType, seed);
     wld->SetWorldSize(false);
     vector<vector<Terrain>>& worldMap = wld->getTerrains();
 
-    LARGE_INTEGER seed = {};
-    QueryPerformanceCounter(&seed);
-    srand((unsigned int)seed.QuadPart);
+    srand(seed);
     int worldHeight = (int)worldMap.size();
     int worldWidth = (int)worldMap[0].size();
 
@@ -219,10 +217,6 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, int tryCount, World*&
         if (biomeTileTargets[i] > 0)
         {
             delete wld;
-            if (tryCount > 1)
-            {
-                return tryGenerateWorld(worldType, tryCount - 1, world);
-            }
             return false;
         }
     }
