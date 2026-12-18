@@ -143,8 +143,22 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     int worldHeight = (int)worldMap.size();
     int worldWidth = (int)worldMap[0].size();
 
-    // 세계 타입에 선언된 바이옴 생성
-    std::vector<BiomeType> biomes = worldDefs[worldType].biomes;
+    const std::vector<BiomeType>& requiredBiomes = worldDefs[worldType].biomes;
+    int extraBiomeCount = rand() % 5;
+
+    std::vector<BiomeType> biomes;
+
+    biomes.reserve(requiredBiomes.size() + extraBiomeCount);
+    biomes.assign(requiredBiomes.begin(), requiredBiomes.end());
+    
+    for (int i = 0; i < extraBiomeCount; ++i)
+    {
+        biomes.push_back(requiredBiomes[1 + rand() % (requiredBiomes.size() - 1)]);
+    }
+    for (size_t i = biomes.size() - 1; i > 1; --i)
+    {
+        swap(biomes[i], biomes[1 + rand() % i]);
+    }
 
     // 중심좌표
     int centerY = worldHeight / 2;
@@ -195,6 +209,7 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
         biomeCenters.push_back(newCenter); // 중심 추가
     }
 
+    // 중앙 바이옴 확정
     bfsExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], worldMap, worldWidth, worldHeight);
 
     // 경로를 따라 타일 배치
