@@ -154,9 +154,26 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     float landPercentage = 0.35f;
     int maxChangeTile = static_cast<int>(worldHeight * worldWidth * landPercentage);
     vector<int> biomeTileTargets(biomes.size());
+
+    int maxAdjustPercent = (worldWidth == WSREGULAR) ? 40 : 20;   // +- AdjustPercent to Allocated Tile to Biome
+
+    // 바이옴 비중 조정
+    vector<int> biomeAdjustPercents(biomes.size());
+    int adjustPercentSum = -1;
+    while (adjustPercentSum < 0)
+    {
+        adjustPercentSum = 0;
+        for (size_t i = 0; i < biomes.size(); ++i)
+        {
+            biomeAdjustPercents[i] = rand() % (2 * maxAdjustPercent + 1) - maxAdjustPercent;
+            adjustPercentSum += biomeAdjustPercents[i];
+        }
+    }
+
+    // 조정된 비중을 타일수에 반영
     for (size_t i = 0; i < biomes.size(); ++i)
     {
-        biomeTileTargets[i] = (maxChangeTile + biomes.size() - 1) / biomes.size();
+        biomeTileTargets[i] = (maxChangeTile * (100 + biomeAdjustPercents[i]) + 100 * biomes.size() - 1) / (100 * biomes.size());
     }
 
     // 바이옴 중심좌표 생성
