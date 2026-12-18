@@ -15,6 +15,8 @@
 
 #define PI 3.14159265358979323846
 
+unsigned int WorldGenerator::seed = 0;
+
 int WorldGenerator::calcDist(const POINT& a, const POINT& b)
 {
     return sqrt(pow(a.y - b.y, 2) + pow(a.x - b.x, 2));
@@ -120,8 +122,18 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
     biomeTiles -= placedTiles;
 }
 
+
+// QPC를 통한 난수 시드 생성
+unsigned int WorldGenerator::DrawSeed()
+{
+    LARGE_INTEGER qpc;
+    QueryPerformanceCounter(&qpc);
+    SetSeed((unsigned int)qpc.QuadPart);
+    return seed;
+}
+
 // 월드 생성. 타일을 다 채우지 못한 바이옴이 있으면 실패
-bool WorldGenerator::tryGenerateWorld(WorldType worldType, unsigned int seed, World*& world)
+bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
 {
     World* wld = new World(worldType, seed);
     wld->SetWorldSize(false);

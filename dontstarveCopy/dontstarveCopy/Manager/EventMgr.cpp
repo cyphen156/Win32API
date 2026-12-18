@@ -3,6 +3,7 @@
 #include "SceneMgr.h"
 #include "Scene.h"
 #include "Interface/Event/IHittable.h"
+#include "EventCallback.h"
 
 EventMgr::EventMgr() {}
 
@@ -32,7 +33,10 @@ void EventMgr::Execute(const tEvent& event)
 	}
 	case EVENT_TYPE::CREATE_SCENE:
 	{
-		SceneMgr::GetInst()->CreateScene((SceneType)event.lParam, (World*)event.wParam);
+		EventCallback* callback = (EventCallback*)event.wParam;
+		bool isCreated = SceneMgr::GetInst()->CreateScene((SceneType)event.lParam);
+
+		callback->Invoke(event, isCreated);
 		break;
 	}
 	case EVENT_TYPE::CHANGE_SCENE:
@@ -59,11 +63,22 @@ void EventMgr::update()
 	}
 	m_vecDeadObj.clear();
 
+	size_t queuedCount = m_vecEvent.size();
 	for (size_t i = 0; i < m_vecEvent.size(); ++i)
 	{
 		Execute(m_vecEvent[i]);
 	}
-	m_vecEvent.clear();
+
+	vector<tEvent> nextFrameInputs;
+	for (size_t i = queuedCount; i < m_vecEvent.size(); ++i)
+	{
+		if (m_vecEvent[i].eEvent != EVENT_TYPE::KEY_INPUT && m_vecEvent[i].eEvent != EVENT_TYPE::MOUSE_MOVE)
+		{
+			continue;
+		}
+		nextFrameInputs.push_back(m_vecEvent[i]);
+	}
+	m_vecEvent.assign(nextFrameInputs.begin(), nextFrameInputs.end());
 }
 
 void EventMgr::AddEvent(const tEvent& event)

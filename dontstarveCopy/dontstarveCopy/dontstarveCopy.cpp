@@ -31,8 +31,8 @@ BOOL                InitInstance(HINSTANCE, int);
 LRESULT CALLBACK    WndProc(HWND, UINT, WPARAM, LPARAM);
 INT_PTR CALLBACK    About(HWND, UINT, WPARAM, LPARAM);
 
-// 화면에 렌더링하기
-void Rendering();
+// 한 프레임 진행하기
+void Running();
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
                      _In_opt_ HINSTANCE hPrevInstance,
@@ -95,7 +95,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
         // 분기에 걸리지 않는 백그라운드 프로세싱 작성
         else 
         {
-            Rendering();
+            Running();
         }
     }
     return (int) msg.wParam;
@@ -305,7 +305,7 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 }
 
 
-void Rendering()
+void Running()
 {
     Core::GetInst()->progress();
 }

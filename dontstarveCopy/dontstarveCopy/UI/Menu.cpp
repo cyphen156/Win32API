@@ -5,9 +5,12 @@
 #include "ResourceMgr.h"
 #include "PathMgr.h"
 #include "Texture.h"
-#include "SceneMgr.h"
+#include "EventMgr.h"
 #include "EnumString.h"
 #include "SelectGDI.h"
+#include "WorldGenerator.h"
+#include "Loading.h"
+#include "GeneratingWorld.h"
 
 static const float fontHeight = 28.f;
 static const int backgroundCount = 4;
@@ -31,6 +34,7 @@ Menu::Menu()
 	, selectedSceneType(SceneType::FOREST)
 	, font(nullptr)
 	, backPanel()
+	, createSceneCallback(bind(&Menu::OnCreateSceneComplete, this, placeholders::_1, placeholders::_2))
 {
 	LARGE_INTEGER randomCount = {};
 	QueryPerformanceCounter(&randomCount);
@@ -182,9 +186,7 @@ void Menu::OnWorldTypeClicked(SceneType sceneType)
 
 void Menu::OnSeedRandomizeClicked()
 {
-	LARGE_INTEGER randomSeed = {};
-	QueryPerformanceCounter(&randomSeed);
-	seedTextField.SetText(to_wstring((unsigned int)randomSeed.QuadPart));
+	seedTextField.SetText(to_wstring(WorldGenerator::DrawSeed()));
 }
 
 void Menu::OnEnterClicked()
@@ -212,12 +214,34 @@ void Menu::OnEnterClicked()
 		return;
 	}
 
-	World* world = nullptr;
-	if (SceneMgr::GetInst()->TryGenerateWorld(selectedSceneType, (unsigned int)seedValue, world) == false)
+	WorldGenerator::SetSeed((unsigned int)seedValue);
+	GeneratingWorld* generatingWorld = dynamic_cast<GeneratingWorld*>(UIMgr::GetInst()->FindUI(L"GeneratingWorld"));
+
+	if (generatingWorld != nullptr)
 	{
-		MessageBox(nullptr, (EnumString::ToWString(selectedSceneType) + L" 생성 실패! 다른 시드로 다시 시도해 주세요.").c_str(), L"Error", MB_OK | MB_ICONWARNING);
+		generatingWorld->SetBackgroundImage(selectedSceneType);
+	}
+
+	UIMgr::GetInst()->OpenTargetUI(L"GeneratingWorld");
+	CreateScene(selectedSceneType, &createSceneCallback);
+}
+
+void Menu::OnCreateSceneComplete(tEvent request, bool isSucceeded)
+{
+	SceneType target = (SceneType)request.lParam;
+
+	if (isSucceeded == false)
+	{
+		UIMgr::GetInst()->CloseTargetUI(L"GeneratingWorld");
+		UIMgr::GetInst()->OpenTargetUI(L"Menu");
+		MessageBox(nullptr, (EnumString::ToWString(target) + L" 생성 실패! 다른 시드로 다시 시도해 주세요.").c_str(), L"Error", MB_OK | MB_ICONWARNING);
 		return;
 	}
-	CreateScene(selectedSceneType, world);
-	ChangeScene(selectedSceneType);
+
+	Loading* loading = dynamic_cast<Loading*>(UIMgr::GetInst()->FindUI(L"Loading"));
+	if (loading != nullptr)
+	{
+		loading->SetLoadingImage(target);
+	}
+	ChangeScene(target);
 }

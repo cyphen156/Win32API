@@ -67,29 +67,29 @@ void UIMgr::render(HDC hdc)
 	}
 }
 
-void UIMgr::ToggleMap()
+UI* UIMgr::FindUI(const wstring& target)
 {
-	UI* hud = nullptr;
-	UI* worldMap = nullptr;
 	for (size_t i = 0; i < uis.size(); ++i)
 	{
-		if (uis[i]->GetName() == L"HUD")
+		if (uis[i]->GetName() != target)
 		{
-			hud = uis[i];
+			continue;
 		}
-		else if (uis[i]->GetName() == L"Map")
-		{
-			worldMap = uis[i];
-		}
+		return uis[i];
+	}
+	return nullptr;
+}
+
+void UIMgr::ToggleMap()
+{
+	bool isOpen = !FindUI(L"Map")->IsOpen();
+	if (GameMgr::GetInst()->RequestChangeGameState(isOpen ? GameState::Pause : GameState::Play) == false)
+	{
+		return;
 	}
 
-	bool isOpen = !worldMap->IsOpen();
-	GameMgr::GetInst()->SetPause(isOpen);
-
-	hud->SetOpen(!isOpen);
-	worldMap->SetOpen(isOpen);
-
-	focusedUI = isOpen ? worldMap : hud;
+	CloseAll();
+	OpenTargetUI(isOpen ? L"Map" : L"HUD");
 }
 
 void UIMgr::OpenTargetUI(const wstring& target)
@@ -120,6 +120,15 @@ void UIMgr::CloseTargetUI(const wstring& target)
 			return;
 		}
 	}
+}
+
+void UIMgr::CloseAll()
+{
+	for (size_t i = 0; i < uis.size(); ++i)
+	{
+		uis[i]->SetOpen(false);
+	}
+	focusedUI = nullptr;
 }
 
 void UIMgr::Execute(const InputContext& ctx)

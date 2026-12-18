@@ -17,10 +17,9 @@ public:
 	Scene* GetCurScene() { return m_pCurScene; }
 	SceneType GetCurSceneType();
 	void ChangeScene(SceneType next);
-	bool TryGenerateWorld(SceneType target, unsigned int seed, World*& world);
 
 	friend class EventMgr;
 
 private:
-	bool CreateScene(SceneType type, World* world);
+	bool CreateScene(SceneType type);
 };

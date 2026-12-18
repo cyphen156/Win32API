@@ -6,12 +6,16 @@ class GameMgr
 	SINGLE(GameMgr);
 
 private:
-	bool isPaused;
+	GameState gameState;
 
 public:
 	void init();
 	void update();
 	void render(HDC hdc);
 
-	void SetPause(bool pause) { isPaused = pause; }
+	GameState GetGameState() { return gameState; }
+	bool RequestChangeGameState(GameState next);
+
+private:
+	void ChangeGameState(GameState next);
 };

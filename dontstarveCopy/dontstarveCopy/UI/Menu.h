@@ -3,6 +3,7 @@
 #include "Sprite.h"
 #include "Widget/RadioButton.h"
 #include "Widget/TextField.h"
+#include "EventCallback.h"
 
 class Menu : public UI
 {
@@ -28,6 +29,8 @@ private:
 	HFONT font;
 	// 10. shade drawn between the background and the widgets, a child of the menu like the widgets
 	Sprite backPanel;
+	// 11. callback run when the requested scene creation is done
+	EventCallback createSceneCallback;
 
 protected:
 	void OnOpen() override;
@@ -48,4 +51,5 @@ private:
 	void OnWorldTypeClicked(SceneType sceneType);
 	void OnSeedRandomizeClicked();
 	void OnEnterClicked();
+	void OnCreateSceneComplete(tEvent request, bool isSucceeded);
 };

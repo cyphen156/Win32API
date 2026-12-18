@@ -28,11 +28,22 @@
 #define WSLARGE		1024	// 2**10
 #define TILESIZE	120		// 120 * 120
 
+enum class GameState
+{
+	Init,
+	Loading,
+	Ready,
+	Play,
+	Pause,
+
+	END
+};
+
 enum class SceneType
 {
-	START,
-	FOREST,
-	CAVE,
+	START = 0,
+	FOREST = 1,
+	CAVE = 2,
 
 	END
 };
@@ -125,7 +136,7 @@ enum class EVENT_TYPE
 {
 	CREATE_OBJ,
 	DELETE_OBJ,
-	CREATE_SCENE,	// lParam SceneType, wParam World*(/*nullable*/)
+	CREATE_SCENE,	// lParam SceneType, wParam EventCallback*
 	CHANGE_SCENE,	// lParam SceneType
 	HIT,			// lParam IHittable*, wParam 피해량
 	KEY_INPUT,

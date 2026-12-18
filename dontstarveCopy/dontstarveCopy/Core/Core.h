@@ -18,13 +18,17 @@ private:
 	void update();
 	void render();
 
+	friend class GameMgr;
+	void renderOneFrame();
+
 	void CreateBrushPen();
 
 	ULONG_PTR gdiplusToken;
 	Graphics* graphics;
-public:
 
+public:
 	int init(HWND hWnd, RECT* windowInfo);
+
 	void progress();
 	HWND GetMainHWND() { return m_hWnd; }
 	HDC GetMainDC() { return m_hdc; }

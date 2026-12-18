@@ -38,27 +38,17 @@ int Core::init(HWND hWnd, RECT* windowInfo)
 	m_ptWinInfo = windowInfo;
 
 	GdiplusStartupInput gdiplusStartupInput;
-	if (::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL) != Ok) 
+	if (::GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, NULL) != Ok)
 	{
 		MessageBox(nullptr, L"GDI+ Initialization failed!", L"Error", MB_OK);
 		return E_FAIL; // 초기화 실패
 	}
 
 	m_hdc = GetDC(m_hWnd);
-	
-	/*Graphics graphics(m_hdc);
-
-	Image* image = Image::FromFile(L"D:\\project\\Win32API\\dontstarveCopy\\Output\\bin\\content\\Textures\\Player\\Idle\\Down\\Player_IDLE_DOWN_000.png");
-	if (image->GetLastStatus() != Ok)
-	{
-		MessageBox(nullptr, L"Failed to load image.", L"Error", MB_OK);
-	}
-
-	graphics.DrawImage(image, 100, 100);*/
-
 
 	// 기본 GDI 인스턴스 생성
 	CreateBrushPen();
+
 	// 매니저 초기화
 	TimeMgr::GetInst()->init();
 	PathMgr::GetInst()->init();
@@ -71,10 +61,16 @@ int Core::init(HWND hWnd, RECT* windowInfo)
 	m_hBit = CreateCompatibleBitmap(m_hdc, (int)(m_ptWinInfo->right - m_ptWinInfo->left), (int)(m_ptWinInfo->bottom - m_ptWinInfo->top));
 	m_MemDC = CreateCompatibleDC(m_hdc);
 
+	if (GameMgr::GetInst()->RequestChangeGameState(GameState::Ready) == false)
+	{
+		return E_FAIL;
+	}
+
 	ChangeScene(SceneType::START);
 
 	return S_OK;
 }
+
 void Core::progress()
 {
 	update();
@@ -147,3 +143,9 @@ void Core::render()
 	SelectObject(m_MemDC, hOldBit);
 }
 
+// Loading 전용 Force Present 함수입니다.
+// 다른 용도로 사용하는것을 재검토하세요
+void Core::renderOneFrame()
+{
+	render();
+}

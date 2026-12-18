@@ -6,6 +6,9 @@
 #include "World.h"
 #include "EnumString.h"
 #include "WorldGenerator.h"
+#include "GameMgr.h"
+#include "UIMgr.h"
+#include "Loading.h"
 
 SceneMgr::SceneMgr() : m_arrScene{}, m_pCurScene{} {};
 
@@ -19,9 +22,14 @@ SceneMgr::~SceneMgr()
 		}
 	}
 };
+
 void SceneMgr::init()
 {
-	CreateScene(SceneType::START, nullptr);
+	if (CreateScene(SceneType::START) == false)
+	{
+		MessageBox(nullptr, L"시작 씬 생성 실패!", L"Error", MB_OK);
+		return;
+	}
 }
 
 void SceneMgr::update()
@@ -64,38 +72,32 @@ SceneType SceneMgr::GetCurSceneType()
 
 void SceneMgr::ChangeScene(SceneType next)
 {
+	GameState nextGameState = GameState::END;
 	switch (next)
 	{
 	case SceneType::START:
+		nextGameState = GameState::Ready;
 		break;
 	case SceneType::FOREST:
 	case SceneType::CAVE:
-	{
-		if (m_arrScene[(UINT)next] != nullptr)
-		{
-			break;
-		}
-
-		// 첫 시도는 지금 씬의 월드와 같은 시드 (지금 씬에 월드가 없으면 무작위)
-		LARGE_INTEGER randomSeed = {};
-		QueryPerformanceCounter(&randomSeed);
-		const World* currentWorld = m_pCurScene == nullptr ? nullptr : m_pCurScene->GetWorld();
-		unsigned int seed = currentWorld == nullptr ? (unsigned int)randomSeed.QuadPart : currentWorld->getSeed();
-
-		// 안 되면 무작위 시드로 될 때까지
-		World* world = nullptr;
-		while (TryGenerateWorld(next, seed, world) == false)
-		{
-			QueryPerformanceCounter(&randomSeed);
-			seed = (unsigned int)randomSeed.QuadPart;
-		}
-		CreateScene(next, world);
+		nextGameState = GameState::Play;
 		break;
-	}
 	case SceneType::END:
 		return;
 	default:
 		MessageBox(nullptr, L"존재하지 않는 씬으로 전환 시도!, 기존 씬으로 돌아갑니다.", L"Error", MB_OK);
+		return;
+	}
+
+	if (m_arrScene[(UINT)next] == nullptr)
+	{
+		MessageBox(nullptr, L"만들어지지 않은 씬으로 전환 시도!", L"Error", MB_OK);
+		return;
+	}
+
+	if (GameMgr::GetInst()->RequestChangeGameState(GameState::Loading) == false)
+	{
+		MessageBox(nullptr, L"씬 전환을 시작할 수 없는 상태입니다!", L"Error", MB_OK);
 		return;
 	}
 
@@ -105,28 +107,14 @@ void SceneMgr::ChangeScene(SceneType next)
 	}
 	m_pCurScene = m_arrScene[(UINT)next];
 	m_pCurScene->Enter();
+
+	GameMgr::GetInst()->RequestChangeGameState(nextGameState);
 }
 
-bool SceneMgr::TryGenerateWorld(SceneType target, unsigned int seed, World*& world)
-{
-	WorldType worldType = WorldType::END;
-	switch (target)
-	{
-	case SceneType::FOREST:
-		worldType = WorldType::Forest;
-		break;
-	case SceneType::CAVE:
-		worldType = WorldType::Cave;
-		break;
-	default:
-		return false;
-	}
-	return WorldGenerator::tryGenerateWorld(worldType, seed, world);
-}
-
-bool SceneMgr::CreateScene(SceneType type, World* world)
+bool SceneMgr::CreateScene(SceneType type)
 {
 	Scene* scene = nullptr;
+	World* world = nullptr;
 	switch (type)
 	{
 	case SceneType::START:
@@ -134,10 +122,18 @@ bool SceneMgr::CreateScene(SceneType type, World* world)
 		break;
 
 	case SceneType::FOREST:
+		if (WorldGenerator::tryGenerateWorld(WorldType::Forest, world) == false)
+		{
+			break;
+		}
 		scene = new Scene_Forest;
 		break;
 
 	case SceneType::CAVE:
+		if (WorldGenerator::tryGenerateWorld(WorldType::Cave, world) == false)
+		{
+			break;
+		}
 		scene = new Scene_Cave;
 		break;
 
@@ -147,16 +143,20 @@ bool SceneMgr::CreateScene(SceneType type, World* world)
 		break;
 	}
 
-	// 씬 생성 실패 시 false 반환
 	if (scene == nullptr)
 	{
-		delete world;
 		return false;
 	}
 
 	scene->SetName(EnumString::ToWString(type));
 	scene->SetWorld(world);
 	scene->OnCreate();
+
+	Loading* loading = dynamic_cast<Loading*>(UIMgr::GetInst()->FindUI(L"Loading"));
+	if (loading != nullptr && world != nullptr)
+	{
+		loading->FillImage(type, world->getSeed());
+	}
 
 	m_arrScene[(UINT)type] = scene;
 	return true;
