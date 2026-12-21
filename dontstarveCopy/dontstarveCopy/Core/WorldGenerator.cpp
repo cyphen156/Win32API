@@ -327,40 +327,78 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
 
     int originCount = 2 + rand() % 5;
     originCount = min(originCount, (int)originDistances.size());
-    vector<double> minAngleGaps;
-    double minAngleSum = 0;
+    vector<int> gapShares(originCount);
+    for (int i = 0; i < originCount; ++i)
+    {
+        gapShares[i] = rand() + 1;
+    }
+    double startAngle = rand() % 360;
+
+    vector<double> originAngles;
     for (; originCount >= 2; --originCount)
     {
-        minAngleGaps.assign(originCount, 0);
-        minAngleSum = 0;
+        vector<double> minAngleGaps(originCount);
+        double minAngleSum = 0;
+        int shareSum = 0;
         for (int i = 0; i < originCount; ++i)
         {
             double nearDistance = min(originDistances[i], originDistances[(i + 1) % originCount]);
             double farDistance = max(originDistances[i], originDistances[(i + 1) % originCount]);
             minAngleGaps[i] = acos(nearDistance / (2 * farDistance)) * 180 / PI;
             minAngleSum += minAngleGaps[i];
+            shareSum += gapShares[i];
         }
-        if (minAngleSum < 360)
+        if (minAngleSum >= 360)
+        {
+            continue;
+        }
+
+        biomeCenters.resize(1);
+        originAngles.clear();
+        double restAngle = 360 - minAngleSum;
+        double targetAngle = startAngle;
+        for (int i = 0; i < originCount; ++i)
+        {
+            for (int step = 0; step < 720; ++step)
+            {
+                double candidateAngle = targetAngle + (step % 2 == 0 ? -step / 2 : (step + 1) / 2);
+                if (originAngles.empty() == false && (candidateAngle <= originAngles.back() || candidateAngle >= originAngles.front() + 360))
+                {
+                    continue;
+                }
+
+                int candidateDegree = ((int)lround(candidateAngle) % 360 + 360) % 360;
+                double contactDistance = spawnRadius * spawnGrowthWeights[candidateDegree] + sqrt(biomeTileTargets[i + 1] / PI) * outerGrowthWeights[i][(candidateDegree + 180) % 360];
+                double candidateDistance = min(originDistances[i], contactDistance);
+                double candidateRadian = candidateAngle * PI / 180;
+                POINT origin = { centerX + lround(cos(candidateRadian) * candidateDistance), centerY + lround(sin(candidateRadian) * candidateDistance) };
+                if (worldMap[origin.y][origin.x].getBiomeType() == biomes[0])
+                {
+                    continue;
+                }
+                if (i > 0 && calcDist(biomeCenters.back(), origin) <= max(calcDist(biomeCenters[0], origin), calcDist(biomeCenters[0], biomeCenters.back())))
+                {
+                    continue;
+                }
+                if (i >= 2 && i == originCount - 1 && calcDist(biomeCenters[1], origin) <= max(calcDist(biomeCenters[0], origin), calcDist(biomeCenters[0], biomeCenters[1])))
+                {
+                    continue;
+                }
+
+                biomeCenters.push_back(origin);
+                originAngles.push_back(candidateAngle);
+                break;
+            }
+            if ((int)originAngles.size() == i)
+            {
+                break;
+            }
+            targetAngle += minAngleGaps[i] + restAngle * gapShares[i] / shareSum;
+        }
+        if ((int)originAngles.size() == originCount)
         {
             break;
         }
-    }
-
-    vector<int> gapShares(originCount);
-    int shareSum = 0;
-    for (int i = 0; i < originCount; ++i)
-    {
-        gapShares[i] = rand() + 1;
-        shareSum += gapShares[i];
-    }
-
-    double restAngle = 360 - minAngleSum;
-    double originAngle = rand() % 360;
-    for (int i = 0; i < originCount; ++i)
-    {
-        double originRadian = originAngle * PI / 180;
-        biomeCenters.push_back({ centerX + lround(cos(originRadian) * originDistances[i]), centerY + lround(sin(originRadian) * originDistances[i]) });
-        originAngle += minAngleGaps[i] + restAngle * gapShares[i] / shareSum;
     }
 
     // 2차 바이옴 확정
