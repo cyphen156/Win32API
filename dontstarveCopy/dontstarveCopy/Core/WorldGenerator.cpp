@@ -310,6 +310,14 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     // 중앙 바이옴 확정
     ExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], spawnGrowthWeights, worldMap);
 
+    // 외곽 바이옴 성장 가중치 생성
+    vector<vector<double>> outerGrowthWeights(biomes.size() - 1);
+    for (size_t i = 1; i < biomes.size(); ++i)
+    {
+        int weightCount = 11 + rand() % 14;
+        outerGrowthWeights[i - 1] = MakeBiomeGrowthWeights(weightCount, maxAdjustPercent);
+    }
+
     // 2차 바이옴 원점 배치
     vector<double> originDistances(biomes.size() - 1);
     for (size_t i = 1; i < biomes.size(); ++i)
@@ -358,7 +366,7 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     // 2차 바이옴 확정
     for (size_t i = 1; i < biomeCenters.size(); ++i)
     {
-        bfsExpandBiome(biomeCenters[i], biomeTileTargets[i], biomes[i], worldMap, worldWidth, worldHeight);
+        ExpandBiome(biomeCenters[i], biomeTileTargets[i], biomes[i], outerGrowthWeights[i - 1], worldMap);
     }
 
     // 레거시: 경로 깔기, 외곽 전부 성장, 실패 검사
