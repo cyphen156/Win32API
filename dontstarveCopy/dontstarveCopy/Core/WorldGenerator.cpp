@@ -283,7 +283,10 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     // 바이옴 중심좌표 생성
     vector<POINT> biomeCenters;
     double spawnRadius = sqrt(biomeTileTargets[0] / PI);
+    biomeCenters.push_back({ centerX, centerY });
 
+    // 레거시: 외곽 바이옴 전부를 등각 고리에 놓던 배치
+    /*
     for (size_t i = 0; i < biomes.size(); ++i)
     {
         POINT newCenter = { centerX, centerY };
@@ -296,8 +299,9 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
             newCenter.x = centerX + lround(cos(angle) * distance);
         }
 
-        biomeCenters.push_back(newCenter); // 중심 추가
+               biomeCenters.push_back(newCenter); // 중심 추가
     }
+    */
 
     // 중앙 바이옴 성장 가중치 생성
     int spawnWeightCount = 11 + rand() % 14;
@@ -306,6 +310,59 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
     // 중앙 바이옴 확정
     ExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], spawnGrowthWeights, worldMap);
 
+    // 2차 바이옴 원점 배치
+    vector<double> originDistances(biomes.size() - 1);
+    for (size_t i = 1; i < biomes.size(); ++i)
+    {
+        originDistances[i - 1] = spawnRadius + sqrt(biomeTileTargets[i] / PI);
+    }
+
+    int originCount = 2 + rand() % 5;
+    originCount = min(originCount, (int)originDistances.size());
+    vector<double> minAngleGaps;
+    double minAngleSum = 0;
+    for (; originCount >= 2; --originCount)
+    {
+        minAngleGaps.assign(originCount, 0);
+        minAngleSum = 0;
+        for (int i = 0; i < originCount; ++i)
+        {
+            double nearDistance = min(originDistances[i], originDistances[(i + 1) % originCount]);
+            double farDistance = max(originDistances[i], originDistances[(i + 1) % originCount]);
+            minAngleGaps[i] = acos(nearDistance / (2 * farDistance)) * 180 / PI;
+            minAngleSum += minAngleGaps[i];
+        }
+        if (minAngleSum < 360)
+        {
+            break;
+        }
+    }
+
+    vector<int> gapShares(originCount);
+    int shareSum = 0;
+    for (int i = 0; i < originCount; ++i)
+    {
+        gapShares[i] = rand() + 1;
+        shareSum += gapShares[i];
+    }
+
+    double restAngle = 360 - minAngleSum;
+    double originAngle = rand() % 360;
+    for (int i = 0; i < originCount; ++i)
+    {
+        double originRadian = originAngle * PI / 180;
+        biomeCenters.push_back({ centerX + lround(cos(originRadian) * originDistances[i]), centerY + lround(sin(originRadian) * originDistances[i]) });
+        originAngle += minAngleGaps[i] + restAngle * gapShares[i] / shareSum;
+    }
+
+    // 2차 바이옴 확정
+    for (size_t i = 1; i < biomeCenters.size(); ++i)
+    {
+        bfsExpandBiome(biomeCenters[i], biomeTileTargets[i], biomes[i], worldMap, worldWidth, worldHeight);
+    }
+
+    // 레거시: 경로 깔기, 외곽 전부 성장, 실패 검사
+    /*
     // 경로를 따라 타일 배치
     for (size_t i = 1; i < biomes.size(); ++i)
     {
@@ -358,6 +415,7 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
             return false;
         }
     }
+    */
 
     // 타일 세트 로딩
     for (int y = 0; y < worldHeight; ++y)
