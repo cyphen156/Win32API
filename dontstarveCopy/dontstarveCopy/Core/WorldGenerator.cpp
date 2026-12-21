@@ -22,6 +22,41 @@ int WorldGenerator::calcDist(const POINT& a, const POINT& b)
     return sqrt(pow(a.y - b.y, 2) + pow(a.x - b.x, 2));
 }
 
+// 바이옴의 성장 가능성: 각도(1°)마다 얼마나 뻗으려 하는지의 가중치 표
+vector<double> WorldGenerator::MakeBiomeGrowthWeights(int weightCount, int maxAdjustPercent)
+{
+    // 가중치마다 1 ± maxAdjustPercent% 뽑기
+    vector<double> weightDraws(weightCount);
+    for (int i = 0; i < weightCount; ++i)
+    {
+        weightDraws[i] = 1 + (rand() % (2 * maxAdjustPercent + 1) - maxAdjustPercent) / 100.0;
+    }
+
+    // 이웃과 1:2:1 평균: 이웃 가중치끼리 값이 확 튀지 않게
+    vector<double> anchorWeights(weightCount);
+    for (int i = 0; i < weightCount; ++i)
+    {
+        anchorWeights[i] = (weightDraws[(i + weightCount - 1) % weightCount] + 2 * weightDraws[i] + weightDraws[(i + 1) % weightCount]) / 4;
+    }
+
+    vector<double> growthWeights(360);
+    double squareMean = 0;
+    for (int degree = 0; degree < 360; ++degree)
+    {
+        int anchorIndex = degree * weightCount / 360;
+        double toNextRatio = (degree * weightCount % 360) / 360.0;
+        growthWeights[degree] = anchorWeights[anchorIndex] + (anchorWeights[(anchorIndex + 1) % weightCount] - anchorWeights[anchorIndex]) * toNextRatio;
+        squareMean += growthWeights[degree] * growthWeights[degree] / 360;
+    }
+
+    // 넓이가 몫과 같도록 정규화
+    for (int degree = 0; degree < 360; ++degree)
+    {
+        growthWeights[degree] /= sqrt(squareMean);
+    }
+    return growthWeights;
+}
+
 // Prim 알고리즘 MST
 vector<pair<int, int>> WorldGenerator::generateMST(const vector<POINT>& biomeCenters)
 {
@@ -122,6 +157,61 @@ void WorldGenerator::bfsExpandBiome(const POINT& center, int& biomeTiles, BiomeT
     biomeTiles -= placedTiles;
 }
 
+void WorldGenerator::ExpandBiome(const POINT& center, int& biomeTiles, BiomeType biome, const vector<double>& growthWeights, vector<vector<Terrain>>& worldMap)
+{
+    int worldHeight = (int)worldMap.size();
+    int worldWidth = (int)worldMap[0].size();
+
+    std::priority_queue<std::pair<double, std::pair<int, int>>, std::vector<std::pair<double, std::pair<int, int>>>, std::greater<std::pair<double, std::pair<int, int>>>> q;
+    std::vector<std::vector<bool>> visited(worldHeight, std::vector<bool>(worldWidth, false));
+    q.push({ 0, { center.x, center.y } });
+
+    int placedTiles = 0;
+    std::vector<std::pair<int, int>> directions = { {1,0}, {-1,0}, {0,1}, {0,-1} };
+
+    while (!q.empty() && placedTiles < biomeTiles)
+    {
+        POINT current = { q.top().second.first, q.top().second.second };
+        q.pop();
+
+        int intY = current.y;
+        int intX = current.x;
+
+        // 월드 경계를 넘지 않도록 범위 검사 추가
+        if (intY >= 0 && intY < worldHeight && intX >= 0 && intX < worldWidth && !visited[intY][intX])
+        {
+            visited[intY][intX] = true;
+
+            // 다른 바이옴 타일일 경우 건너뜀
+            if (worldMap[intY][intX].getBiomeType() != BiomeType::Water && worldMap[intY][intX].getBiomeType() != biome)
+            {
+                continue;
+            }
+
+            // 물일 경우에만 타일 배치
+            if (worldMap[intY][intX].getBiomeType() == BiomeType::Water)
+            {
+                worldMap[intY][intX].setBiomeType(biome);
+                worldMap[intY][intX].setTileType(biomeDefs[(UINT)biome].tiles[0]);
+                placedTiles++;
+            }
+
+            // 인접한 타일을 큐에 추가
+            for (const auto& dir : directions)
+            {
+                POINT nextTile = { intX + dir.first, intY + dir.second };
+                if (nextTile.y >= 0 && nextTile.y < worldHeight && nextTile.x >= 0 && nextTile.x < worldWidth && !visited[nextTile.y][nextTile.x])
+                {
+                    int squaredDistance = (nextTile.y - center.y) * (nextTile.y - center.y) + (nextTile.x - center.x) * (nextTile.x - center.x);
+                    double nextTileWeight = growthWeights[((int)lround(atan2(nextTile.y - center.y, nextTile.x - center.x) * 180 / PI) + 360) % 360];
+                    q.push({ squaredDistance / (nextTileWeight * nextTileWeight), { nextTile.x, nextTile.y } });
+                }
+            }
+        }
+    }
+
+    biomeTiles -= placedTiles;
+}
 
 // QPC를 통한 난수 시드 생성
 unsigned int WorldGenerator::DrawSeed()
@@ -209,8 +299,12 @@ bool WorldGenerator::tryGenerateWorld(WorldType worldType, World*& world)
         biomeCenters.push_back(newCenter); // 중심 추가
     }
 
+    // 중앙 바이옴 성장 가중치 생성
+    int spawnWeightCount = 11 + rand() % 14;
+    vector<double> spawnGrowthWeights = MakeBiomeGrowthWeights(spawnWeightCount, maxAdjustPercent);
+
     // 중앙 바이옴 확정
-    bfsExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], worldMap, worldWidth, worldHeight);
+    ExpandBiome(biomeCenters[0], biomeTileTargets[0], biomes[0], spawnGrowthWeights, worldMap);
 
     // 경로를 따라 타일 배치
     for (size_t i = 1; i < biomes.size(); ++i)
